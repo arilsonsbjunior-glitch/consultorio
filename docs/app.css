@@ -168,3 +168,85 @@ a{color:var(--ac2);text-underline-offset:3px}
 .pulse{width:12px;height:12px;border-radius:50%;background:#2fe0a0;box-shadow:0 0 0 0 rgba(47,224,160,.6);animation:pulso 1.6s infinite}
 @keyframes pulso{70%{box-shadow:0 0 0 12px rgba(47,224,160,0)}100%{box-shadow:0 0 0 0 rgba(47,224,160,0)}}
 .lpane input,.lpane select{background:var(--gl);border-color:var(--bd)}
+
+/* =====================================================================
+   REFINO — cantos mais retos, escala mais fina, cara de aplicativo
+   ===================================================================== */
+:root{--r1:6px;--r2:10px;--r3:14px;--sh:0 1px 2px rgba(10,12,30,.05),0 8px 24px -16px rgba(25,35,110,.22)}
+body{font-size:15px}
+.glass{border-radius:var(--r3);box-shadow:var(--sh)}
+.sec{padding:clamp(18px,1.6vw,24px)}
+.sec>h2{font-size:22px;margin-bottom:12px}
+.top{padding:2px 0}.top h1{font-size:clamp(32px,3.2vw,44px)}
+.main{gap:16px}.grid{gap:16px}.stackc{gap:16px}
+
+/* botões e campos */
+button,.btn{border-radius:var(--r1);min-height:40px;padding:8px 16px;font-size:14.5px}
+.btn.sm,button.sm{min-height:34px;padding:5px 12px;font-size:13.5px}
+input,select,textarea{border-radius:var(--r1);min-height:42px;padding:9px 12px;background:var(--gl);border:1px solid var(--bd);font-size:15px}
+input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px rgba(53,85,255,.15)}
+label{font-size:13px}
+
+/* listas, cartões internos, etiquetas */
+.pill,.note,.col,.kpi,.ses,.empty,.banner{border-radius:var(--r2)}
+.pill{padding:11px 14px;min-height:48px;background:var(--gl2)}
+.tag{border-radius:var(--r1);padding:2px 8px;font-size:11.5px}
+.ck{border-radius:var(--r1);width:22px;height:22px}
+.kpi{padding:14px 16px}.kpi .v{font-size:clamp(28px,2.6vw,38px);margin-top:4px}
+.kpis{gap:10px}
+.big{font-size:clamp(42px,4.8vw,68px)}
+.hero{border-radius:var(--r3)}
+.av{border-radius:var(--r2)}
+.bar{height:8px;border-radius:var(--r1)}.bar i{border-radius:var(--r1)}
+
+/* abas: sublinhado, como em aplicativo */
+.tabs{gap:2px;border-bottom:1px solid var(--bd);margin-bottom:18px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{background:none;border:0;border-radius:0;border-bottom:2px solid transparent;color:var(--mut);padding:10px 14px;min-height:42px;margin-bottom:-1px;flex:none}
+.tabs button:hover:not(:disabled){background:none;color:var(--ink)}
+.tabs button.on{background:none;color:var(--ink);border-bottom-color:var(--ink)}
+
+/* tabelas */
+td,th{vertical-align:middle;padding:9px 8px}
+th{font-size:12px;text-transform:none;letter-spacing:.01em}
+table tr:last-child td{border-bottom:0}
+
+/* agenda */
+.day{border-radius:var(--r2);min-height:130px}.day h3 b{font-size:30px}
+.ses{border-radius:var(--r1)}
+
+/* menu lateral */
+.rail{border-radius:0 18px 18px 0}
+.nav a{border-radius:var(--r1);min-height:40px;padding:9px 12px}
+.who,.instalar{border-radius:var(--r2)}
+.railtg{border-radius:var(--r1)}
+
+/* janelas e entrada */
+.md{border-radius:var(--r3)}
+.md h2{font-size:30px}
+.lside{border-radius:18px}
+.choice{border-radius:var(--r2);min-height:72px;padding:16px 18px}
+.okmark{border-radius:var(--r3)}
+
+/* celular */
+@media(max-width:760px){
+  .top{flex-direction:column;align-items:stretch;gap:10px}
+  .top>.row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px}
+  .top>.row::-webkit-scrollbar{display:none}
+  .top>.row>*{flex:none}
+  .top h1{font-size:34px}
+  .rail,.rail-min .rail{border-radius:14px}
+  .nav a{border-radius:var(--r2)}
+  .pill{flex-wrap:wrap}
+  .pill .acts{flex-basis:100%;justify-content:flex-start!important}
+  .day{min-height:0}
+  .day:not(:has(.ses)) .sm.mut{display:none}
+  .week{gap:8px}
+  .sec{padding:16px}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi .v{font-size:26px}
+  .stack tr{padding-block:8px}
+  .nav a{padding:7px 0;gap:3px;font-size:10.5px;letter-spacing:-.01em}
+  .nav a.on{background:#f3f2ee}
+  .nav svg{width:19px;height:19px}
+}

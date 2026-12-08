@@ -14,8 +14,8 @@ const ICON = {
   documentos: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'
 };
 const NAV = {
-  psicologo: [['painel', 'Painel'], ['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro'], ['ajustes', 'Ajustes']],
-  secretaria: [['painel', 'Painel'], ['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro'], ['ajustes', 'Conta']],
+  psicologo: [['painel', 'Painel'], ['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro', 'Finanças'], ['ajustes', 'Ajustes']],
+  secretaria: [['painel', 'Painel'], ['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro', 'Finanças'], ['ajustes', 'Conta']],
   paciente: [['inicio', 'Início'], ['sessoes', 'Sessões'], ['pagamentos', 'Pagamentos', 'Pagar'], ['humor', 'Humor'], ['formularios', 'Formulários', 'Fichas'], ['documentos', 'Documentos', 'Docs']]
 };
 const ALLOW = {
@@ -141,6 +141,7 @@ async function render() {
     if (n !== renderN) return;
     $('#main').innerHTML = installBanner() + html;
     AFTER.forEach(f => { try { f(); } catch (e) { console.error(e); } });
+    const tb = $('.tabs .on'); if (tb) tb.scrollIntoView({ block: 'nearest', inline: 'center' });
   } catch (e) {
     console.error(e);
     if (n === renderN) $('#main').innerHTML = `<div class="banner warn">${esc(e.message)}</div><div class="row"><button data-a="reload">Tentar de novo</button></div>`;
