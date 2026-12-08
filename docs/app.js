@@ -16,7 +16,7 @@ const ICON = {
 const NAV = {
   psicologo: [['painel', 'Painel'], ['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro', 'Finanças'], ['ajustes', 'Ajustes']],
   secretaria: [['painel', 'Painel'], ['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro', 'Finanças'], ['ajustes', 'Conta']],
-  paciente: [['inicio', 'Início'], ['sessoes', 'Sessões'], ['pagamentos', 'Pagamentos', 'Pagar'], ['humor', 'Humor'], ['formularios', 'Formulários', 'Fichas'], ['documentos', 'Documentos', 'Docs']]
+  paciente: [['inicio', 'Início'], ['sessoes', 'Sessões'], ['pagamentos', 'Pagamentos', 'Pagar'], ['humor', 'Diário', 'Diário'], ['formularios', 'Formulários', 'Fichas'], ['documentos', 'Documentos', 'Docs']]
 };
 const ALLOW = {
   psicologo: ['painel', 'agenda', 'pacientes', 'paciente', 'financeiro', 'ajustes', 'sala'],
@@ -92,11 +92,13 @@ function shell() {
   const nav = NAV[ME.role];
   const papel = { psicologo: INFO.crp || 'Psicóloga', secretaria: 'Secretária', paciente: 'Paciente' }[ME.role];
   const nm = INFO.app_nome || 'Consultório';
-  $('#root').innerHTML = `<div class="app"><aside class="rail"><div class="rtop"><div class="brand"><span class="lf">${esc(nm)}</span><span class="bmini" aria-hidden="true">${esc(nm[0] || 'S')}</span><small>${ME.role === 'paciente' ? 'Portal do paciente' : 'Gestão clínica'}</small></div><button class="railtg" data-a="railToggle" aria-label="Recolher ou abrir o menu"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div>
-  <nav class="nav" aria-label="Principal">${nav.map(([k, l, s]) => `<a href="#${k}" data-k="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg><span class="lf">${l}</span><span class="ls">${s || l}</span></a>`).join('')}</nav>
-  <button class="instalar" data-a="install" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg><span class="lf">Instalar o app</span></button>
-  <div class="who"><span class="av wav" aria-hidden="true">${esc(ini(ME.role === 'psicologo' ? (INFO.nome || ME.email) : (ME.nome || ME.email)))}</span><div class="wtx"><b>${esc(ME.role === 'psicologo' ? (INFO.nome || ME.email) : (ME.nome || ME.email))}</b><span class="mut">${esc(papel)}</span><br><button class="sm" style="margin-top:10px" data-a="logout">Sair</button></div></div></aside>
-  <main class="main" id="main"></main></div>`;
+  const quem = ME.role === 'psicologo' ? (INFO.nome || ME.email) : (ME.nome || ME.email);
+  $('#root').innerHTML = `<div class="app"><header class="topbar">
+   <div class="brand"><i aria-hidden="true">${esc(nm[0] || 'S')}</i><span>${esc(nm)}<small>${ME.role === 'paciente' ? 'Portal do paciente' : 'Gestão clínica'}</small></span></div>
+   <nav class="nav" aria-label="Principal">${nav.map(([k, l, s]) => `<a href="#${k}" data-k="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg><span class="lf">${l}</span><span class="ls">${s || l}</span></a>`).join('')}</nav>
+   <div class="tright"><button class="instalar sm" data-a="install" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg><span class="lf">Instalar</span></button>
+   <div class="who"><span class="av" aria-hidden="true">${esc(ini(quem))}</span><div class="wtx"><b>${esc(first(String(quem).replace(/^(Dra?\.?\s+)/i, '')))}</b><span class="mut">${esc(papel)}</span></div><button class="sm ghost" data-a="logout">Sair</button></div></div>
+  </header><main class="main" id="main"></main></div>`;
   document.title = INFO.app_nome || 'Consultório';
   syncInstall();
 }

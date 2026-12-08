@@ -36,7 +36,7 @@ VIEWS.inicio = async () => {
   }
   return `<div class="top"><div><p class="mut cap" style="margin:0">${fDiaLongo(now)}</p><h1>Olá${ME.nome ? ', ' + esc(first(ME.nome)) : ''}</h1></div></div>
   <div class="grid">
-   <section class="glass sec c7 hero"><div class="big">${nx ? 'Próxima sessão' : 'Sem sessão marcada'}<small>${nx ? `${fDiaLongo(nx.inicio)} às ${fHora(nx.inicio)} · ${quandoRel(nx.inicio)}` : 'Escolha um horário livre na agenda da sua psicóloga.'}</small></div>
+   <section class="card sec c7"><div class="big">${nx ? 'Próxima sessão' : 'Sem sessão marcada'}<small>${nx ? `${fDiaLongo(nx.inicio)} às ${fHora(nx.inicio)} · ${quandoRel(nx.inicio)}` : 'Escolha um horário livre na agenda da sua psicóloga.'}</small></div>
     ${nx ? `<div class="row" style="margin:14px 0 6px"><span class="tag s-${nx.status}">${nx.status}</span><span class="tag">${nx.modo}</span>${payTag(nx)}</div>
      <p class="sm mut">${nx.modo === 'online' ? (pagoOk(nx) ? 'A sala de vídeo abre 15 minutos antes do horário. Use fones e um lugar reservado.' : 'A sala de vídeo é liberada assim que o pagamento é confirmado.') : 'Sessão presencial.'}</p>
      <div class="row" style="margin-top:12px">${acao}</div>` : `<div class="row" style="margin-top:16px"><button class="pri" data-a="book">Agendar sessão</button></div>`}</section>
@@ -110,14 +110,18 @@ VIEWS.pagamentos = async () => {
     q(sb.from('sessions').select('*').eq('tipo', 'sessao').not('status', 'in', '(cancelada,remarcada)').order('inicio', { ascending: false }).limit(80)),
     q(sb.from('pix_charges').select('*').order('created_at', { ascending: false }).limit(20))
   ]);
-  const pagas = new Set(ss.filter(s => s.pago).map(s => s.id));
-  const pixAb = px.filter(c => c.status === 'pendente' && !c.session_ids.every(i => pagas.has(i)) && (!c.expira_em || D(c.expira_em) > new Date()));
   const ab = ss.filter(s => ['pendente', 'vencido', 'aberto'].includes(payStatus(s))).reverse(), pg = ss.filter(s => s.pago);
+  const tot = ab.reduce((a, s) => a + +s.valor, 0), ids = ab.map(s => s.id).join(',');
+  const pagas = new Set(pg.map(s => s.id));
+  const pixAb = px.find(c => c.status === 'pendente' && !c.session_ids.every(i => pagas.has(i)) && (!c.expira_em || D(c.expira_em) > new Date()));
   return `<div class="top"><h1>Pagamentos</h1></div>
-  ${pixAb.length ? `<section class="glass sec hero"><h2>Seus códigos Pix</h2><div class="list">${pixAb.map(c => `<button class="pill" data-a="pixOpen" data-id="${c.id}"><span class="grow"><b>${brl(c.valor)}</b> · ${c.session_ids.length} ${c.session_ids.length === 1 ? 'sessão' : 'sessões'}<br><span class="sm mut">Gerado em ${fDT(c.created_at)}${c.expira_em ? ' · vale até ' + fDT(c.expira_em) : ''}</span></span>Ver QR Code →</button>`).join('')}</div></section>` : ''}
-  <section class="glass sec"><h2>Em aberto</h2>${ab.length ? `<form data-f="paySel" class="list">${ab.map(s => `<label class="pill" style="cursor:pointer"><input type="checkbox" name="s_${s.id}" ${['pendente', 'vencido'].includes(payStatus(s)) || ab.indexOf(s) === 0 ? 'checked' : ''}><span class="grow"><b class="cap">${fDiaLongo(s.inicio)}</b> · ${fHora(s.inicio)}<br>${payTag(s)}${exigePrazo(s) ? ` <span class="sm p-pendente">até ${fDT(prazoDe(s))}</span>` : ''}</span>${brlh(s.valor)}</label>`).join('')}<div class="row end"><button class="pri">Pagar selecionadas</button></div></form>` : '<div class="empty">Tudo pago. Obrigada!</div>'}
-</section>
-  <section class="glass sec"><h2>Pagos</h2><table class="stack"><thead><tr><th>Sessão</th><th>Pago em</th><th class="n">Valor</th><th></th></tr></thead><tbody>${pg.map(s => `<tr><td class="nw">${fDT(s.inicio)}</td><td>${[s.pago_em ? fData(s.pago_em) : '', s.pag_metodo ? esc(s.pag_metodo) : ''].filter(Boolean).join(' · ') || '—'}</td><td class="n">${brlh(s.valor)}</td><td class="n"><button class="sm" data-a="precibo" data-id="${s.id}">Recibo</button></td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nenhum pagamento ainda.</td></tr>'}</tbody></table></section>`;
+  <section class="card sec">
+   <p class="mut" style="margin:0 0 6px">${ab.length ? 'Em aberto' : 'Tudo em dia'}</p>
+   <div class="valor">${brlh(tot)}</div>
+   ${ab.length ? `<p class="mut sm" style="margin:8px 0 18px">${ab.map(s => fDT(s.inicio)).join(' · ')}</p>
+   <div class="row"><button class="vinho" data-a="pixNew" data-ids="${ids}">Pagar com Pix</button><button data-a="payCard" data-ids="${ids}">Cartão de crédito</button>${pixAb ? `<button class="ghost" data-a="pixOpen" data-id="${pixAb.id}">Ver Pix já gerado</button>` : ''}</div>` : '<p class="mut sm" style="margin:8px 0 0">Obrigada! Não há nada para pagar.</p>'}
+  </section>
+  <section class="card sec"><h2>Histórico</h2><div class="list">${pg.map(s => `<div class="pill"><span class="grow"><b style="font-weight:600">${fDT(s.inicio)}</b><br><span class="sm mut">Pago${s.pago_em ? ' em ' + fData(s.pago_em) : ''}${s.pag_metodo ? ' · ' + esc(s.pag_metodo) : ''}</span></span><span class="nw num" style="font-weight:600">${brl(s.valor)}</span><button class="sm ghost" data-a="precibo" data-id="${s.id}">Recibo</button></div>`).join('') || '<div class="empty">Nenhum pagamento ainda.</div>'}</div></section>`;
 };
 FORM.paySel = async () => {
   const ids = [...$$('form[data-f=paySel] input:checked')].map(i => i.name.slice(2));

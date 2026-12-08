@@ -132,7 +132,7 @@ function showPix(c, staff) {
 
 /* ---------- gráficos (SVG no tamanho real) ---------- */
 function onSize(svg, draw) { const ro = new ResizeObserver(() => draw(svg.clientWidth, svg.clientHeight)); ro.observe(svg); svg._ro = ro; }
-function barChart(svg, labels, A, B, cores = ['#3555ff', '#ff7a59']) {
+function barChart(svg, labels, A, B, cores = ['#7a1f3d', '#d9c3b8']) {
   onSize(svg, (W, H) => {
     if (!W) return;
     const mx = Math.max(1, ...A, ...B) * 1.15, l = W < 520 ? 6 : 54, b = 28, cw = (W - l - 6) / labels.length, bw = Math.min(26, cw / 3.2);
@@ -141,7 +141,7 @@ function barChart(svg, labels, A, B, cores = ['#3555ff', '#ff7a59']) {
     if (W >= 520) for (let i = 0; i <= 3; i++) { const v = mx / 3.45 * i; g += `<line x1="${l}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".12"/><text x="${l - 8}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="currentColor" opacity=".6">${v >= 1000 ? Math.round(v / 100) / 10 + 'k' : Math.round(v)}</text>`; }
     labels.forEach((lb, i) => {
       const x = l + cw * i + cw / 2;
-      g += `<rect x="${x - bw - 2}" y="${y(A[i])}" width="${bw}" height="${H - b - y(A[i])}" rx="6" fill="${cores[0]}"><title>${esc(lb)}: ${brl(A[i])}</title></rect>`;
+      g += `<rect x="${x - bw - 2}" y="${y(A[i])}" width="${bw}" height="${H - b - y(A[i])}" rx="5" fill="${cores[0]}"><title>${esc(lb)}: ${brl(A[i])}</title></rect>`;
       g += `<rect x="${x + 2}" y="${y(B[i])}" width="${bw}" height="${H - b - y(B[i])}" rx="6" fill="${cores[1]}"><title>${esc(lb)}: ${brl(B[i])}</title></rect>`;
       g += `<text x="${x}" y="${H - 8}" text-anchor="middle" font-size="12" fill="currentColor" opacity=".7">${esc(lb)}</text>`;
     });
@@ -156,8 +156,8 @@ function lineChart(svg, pts, lo, hi, ticks) {
     let g = '';
     (ticks || [lo, hi]).forEach(v => { g += `<line x1="${l}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".1"/><text x="2" y="${y(v) + 4}" font-size="12" fill="currentColor" opacity=".55">${v}</text>`; });
     const pl = pts.map((p, i) => `${x(i)},${y(p.v)}`).join(' ');
-    g += `<polyline points="${l},${H - 30} ${pl} ${x(pts.length - 1)},${H - 30}" fill="#3555ff" opacity=".1"/><polyline points="${pl}" fill="none" stroke="#3555ff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
-    g += pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.v)}" r="4" fill="#3555ff"><title>${esc(p.label)}: ${p.v}</title></circle>`).join('');
+    g += `<polyline points="${l},${H - 30} ${pl} ${x(pts.length - 1)},${H - 30}" fill="#7a1f3d" opacity=".08"/><polyline points="${pl}" fill="none" stroke="#7a1f3d" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+    g += pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.v)}" r="4" fill="#7a1f3d"><title>${esc(p.label)}: ${p.v}</title></circle>`).join('');
     g += `<text x="${l}" y="${H - 8}" font-size="12" fill="currentColor" opacity=".6">${esc(pts[0].label)}</text><text x="${W - 10}" y="${H - 8}" text-anchor="end" font-size="12" fill="currentColor" opacity=".6">${esc(pts[pts.length - 1].label)}</text>`;
     svg.innerHTML = g;
   });
