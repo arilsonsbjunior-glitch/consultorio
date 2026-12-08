@@ -2,11 +2,11 @@
 /* ===== Área da psicóloga e da secretária ===== */
 let wk = 0, ptab = 'geral', pq = '', pfil = 'ativo', PATS = [];
 
-/* ---------------- PAINEL (simples) ---------------- */
+/* ---------------- PAINEL ---------------- */
 VIEWS.painel = async () => {
   const now = new Date(), mIni = new Date(now.getFullYear(), now.getMonth(), 1), d0 = startDay(now);
-  const [hojeL, nxL, abertos, pagos, nAtivos, tasks, portal, amanha] = await Promise.all([
-    q(sb.from('sessions').select('*, patients(nome,tel)').gte('inicio', d0.toISOString()).lt('inicio', addDays(d0, 1).toISOString()).order('inicio')),
+  const [diasL, nxL, abertos, pagos, nAtivos, tasks, portal, amanha] = await Promise.all([
+    q(sb.from('sessions').select('*, patients(nome,tel)').gte('inicio', d0.toISOString()).lt('inicio', addDays(d0, 4).toISOString()).order('inicio')),
     q(sb.from('sessions').select('*, patients(nome,tel)').eq('tipo', 'sessao').in('status', ['agendada', 'confirmada']).gte('inicio', new Date(now - 60 * 60000).toISOString()).order('inicio').limit(1)),
     q(sb.from('sessions').select('id,inicio,valor,status,pago,pag_metodo,tipo, patients(nome)').eq('tipo', 'sessao').eq('pago', false).in('status', ['realizada', 'falta', 'agendada', 'confirmada']).lt('inicio', now.toISOString()).order('inicio')),
     q(sb.from('sessions').select('valor,pago_em').eq('pago', true).gte('pago_em', mIni.toISOString())),
@@ -15,41 +15,63 @@ VIEWS.painel = async () => {
     q(sb.from('sessions').select('id,inicio,pago,pag_metodo,status,origem,cancelada_por,created_at, patients(nome)').eq('origem', 'paciente').gte('created_at', addDays(now, -3).toISOString()).order('created_at', { ascending: false }).limit(6)),
     q(sb.from('sessions').select('id,inicio,status, patients(nome,tel)').eq('tipo', 'sessao').eq('status', 'agendada').gte('inicio', now.toISOString()).lte('inicio', new Date(now.getTime() + 864e5).toISOString()).order('inicio'))
   ]);
-  const hoje = hojeL.filter(s => !['cancelada', 'remarcada'].includes(s.status));
+  const vivas = diasL.filter(s => !['cancelada', 'remarcada'].includes(s.status));
+  const hoje = vivas.filter(s => startDay(s.inicio).getTime() === d0.getTime());
   const nx = nxL[0];
   const recM = pagos.reduce((a, s) => a + +s.valor, 0);
   const rec = abertos.filter(aReceber), aR = rec.reduce((a, s) => a + +s.valor, 0);
   const venc = rec.filter(s => payStatus(s) === 'vencido');
   const h = now.getHours(), sau = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
   const nome = isPsi() ? first(String(INFO.nome || '').replace(/^(Dra?\.?\s+)/i, '')) : first(ME.nome || '');
+  // linha do tempo horizontal: 4 dias x horas
+  let h0 = 8, h1 = 21;
+  vivas.forEach(s => { const d = D(s.inicio); h0 = Math.min(h0, d.getHours()); h1 = Math.max(h1, Math.min(24, d.getHours() + 1)); });
+  const span = (h1 - h0) * 60, pos = d => ((D(d).getHours() - h0) * 60 + D(d).getMinutes()) / span * 100;
+  const dias = [0, 1, 2, 3].map(i => addDays(d0, i));
+  const nomeDia = (d, i) => i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+  const chip = s => {
+    const l = pos(s.inicio), w = Math.max(6, (s.dur || 50) / span * 100);
+    if (s.tipo === 'bloqueio') return `<button class="tlc blk" style="left:${l}%;width:${w}%" data-a="openSession" data-id="${s.id}"><b>${esc(s.titulo || 'Bloqueado')}</b></button>`;
+    const pend = !s.pago && s.pag_metodo !== 'isento', agora = nx && nx.id === s.id;
+    return `<button class="tlc ${agora ? 'now' : pend ? 'pend' : ''}" style="left:${l}%;width:${w}%" data-a="openSession" data-id="${s.id}" title="${esc(s.patients?.nome)} · ${fHora(s.inicio)}"><b>${esc(s.patients?.nome)}</b><span>${fHora(s.inicio)} · ${pend ? 'a pagar' : s.modo}</span></button>`;
+  };
+  const marcas = [...Array(h1 - h0 + 1)].map((_, i) => h0 + i).filter((x, i) => i % 2 === 0);
+  const pnow = h >= h0 && h < h1 ? pos(now) : null;
   const pend = [
     ...portal.map(s => s.cancelada_por === 'sem_pagamento'
-      ? `<button class="pill" data-a="openSession" data-id="${s.id}"><span class="tag p-vencido">liberado</span><span class="grow">${esc(first(s.patients?.nome))} não pagou a reserva de ${fDT(s.inicio)}</span></button>`
-      : `<button class="pill" data-a="openSession" data-id="${s.id}"><span class="tag">novo</span><span class="grow">${esc(first(s.patients?.nome))} reservou ${fDT(s.inicio)}</span>${payTag(s)}</button>`),
-    ...amanha.map(s => `<div class="pill"><span class="tag p-aberto">confirmar</span><span class="grow">${esc(first(s.patients?.nome))} · ${fDT(s.inicio)}</span><a class="btn sm" target="_blank" rel="noopener" href="${esc(waLink(s.patients?.tel, lembreteMsg(s)))}">WhatsApp</a></div>`),
-    ...venc.slice(0, 4).map(s => `<button class="pill" data-a="openSession" data-id="${s.id}"><span class="tag p-vencido">vencido</span><span class="grow">${esc(first(s.patients?.nome))} · sessão de ${fData(s.inicio)}</span><span class="nw">${brl(s.valor)}</span></button>`)
+      ? `<button class="pill" data-a="openSession" data-id="${s.id}"><span class="dot bad"></span><span class="grow">${esc(first(s.patients?.nome))} não pagou a reserva de ${fDT(s.inicio)}</span><span class="chev">›</span></button>`
+      : `<button class="pill" data-a="openSession" data-id="${s.id}"><span class="dot"></span><span class="grow">${esc(first(s.patients?.nome))} reservou ${fDT(s.inicio)}</span>${payTag(s)}</button>`),
+    ...amanha.map(s => `<div class="pill"><span class="dot warn"></span><span class="grow">Confirmar ${esc(first(s.patients?.nome))} · ${fDT(s.inicio)}</span><a class="btn sm" target="_blank" rel="noopener" href="${esc(waLink(s.patients?.tel, lembreteMsg(s)))}">WhatsApp</a></div>`),
+    ...venc.slice(0, 4).map(s => `<button class="pill" data-a="openSession" data-id="${s.id}"><span class="dot bad"></span><span class="grow">${esc(first(s.patients?.nome))} · sessão de ${fData(s.inicio)}</span><span class="nw num">${brl(s.valor)}</span></button>`)
   ];
-  return `<div class="top"><div><p class="mut cap" style="margin:0 0 4px">${fDiaLongo(now)}</p><h1>${sau}${nome ? `, <em>${esc(nome)}</em>` : ''}</h1></div>
-  <div class="row"><button data-a="newPatient">Novo paciente</button><button class="vinho" data-a="newSession">Nova sessão</button></div></div>
-  <div class="kpis">
-   <div class="kpi card"><span>Sessões hoje</span><div class="v">${hoje.filter(s => s.tipo === 'sessao').length}</div></div>
-   <div class="kpi card"><span>Recebido no mês</span><div class="v">${brlh(recM)}</div></div>
-   <div class="kpi card"><span>A receber</span><div class="v">${brlh(aR)}</div><div class="d">${rec.length ? `${rec.length} ${rec.length === 1 ? 'sessão' : 'sessões'}` : 'tudo em dia'}</div></div>
-   <div class="kpi card"><span>Pacientes ativos</span><div class="v">${nAtivos.length}</div></div>
-  </div>
-  <div class="grid">
-   <section class="card sec c7"><h2>Hoje <a class="sm" href="#agenda">Abrir agenda</a></h2>
-    <div class="list">${hoje.length ? hoje.map(s => s.tipo === 'bloqueio'
-      ? `<div class="pill"><span class="nw num mut" style="width:48px">${fHora(s.inicio)}</span><span class="grow mut">${esc(s.titulo || 'Horário bloqueado')}</span></div>`
-      : `<div class="pill"><span class="nw num" style="width:48px;font-weight:600">${fHora(s.inicio)}</span><button class="grow ghost" data-a="openSession" data-id="${s.id}" style="all:unset;cursor:pointer;flex:1"><b style="font-weight:600">${esc(s.patients?.nome)}</b><br><span class="sm mut">${s.modo} · ${s.dur} min</span></button>${payTag(s)}<button class="ck ${s.status === 'realizada' ? 'on' : ''}" data-a="toggleDone" data-id="${s.id}" aria-label="Marcar como realizada" title="Realizada">${s.status === 'realizada' ? '✓' : ''}</button></div>`).join('')
-      : '<div class="empty">Nenhuma sessão hoje.</div>'}</div></section>
-   <div class="c5 stackc">
-    <section class="card sec"><h2>Próxima sessão</h2>${nx ? `<div class="row" style="gap:14px;flex-wrap:nowrap"><div class="av">${esc(ini(nx.patients?.nome))}</div><div class="grow"><b style="font-weight:600">${esc(nx.patients?.nome)}</b><br><span class="mut sm">${fDT(nx.inicio)} · ${nx.modo}</span></div>${payTag(nx)}</div>
-      <div class="row" style="margin-top:16px">${isPsi() && nx.modo === 'online' ? `<button class="vinho sm" data-a="goRoom" data-id="${nx.id}">Entrar na sala</button>` : ''}<button class="sm" data-a="openSession" data-id="${nx.id}">Detalhes</button></div>` : '<div class="empty">Sem sessões agendadas.</div>'}</section>
-    <section class="card sec"><h2>Pendências</h2><div class="list">${pend.join('') || '<div class="empty">Nada pendente.</div>'}</div></section>
-    <section class="card sec"><h2>Tarefas</h2><form data-f="task" class="row" style="flex-wrap:nowrap;margin-bottom:6px"><input name="texto" placeholder="Nova tarefa" required aria-label="Nova tarefa"><button class="pri">+</button></form>
-     <div class="list">${tasks.map(t => `<div class="pill"><button class="ck ${t.feito ? 'on' : ''}" data-a="taskToggle" data-id="${t.id}" data-v="${t.feito ? 0 : 1}" aria-label="Concluir">${t.feito ? '✓' : ''}</button><span class="grow" style="${t.feito ? 'text-decoration:line-through;color:var(--mut)' : ''}">${esc(t.texto)}</span><button class="sm ghost" data-a="taskDel" data-id="${t.id}" aria-label="Excluir tarefa">✕</button></div>`).join('')}</div></section>
+  const tot = recM + aR, pct = tot ? Math.round(recM / tot * 100) : 100;
+  return `<div class="top"><h1>${sau}${nome ? `, <em>${esc(nome)}</em>` : ''}</h1>
+  <div class="row"><span class="chipi"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><small>Hoje</small>${now.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '')} · ${fHora(now)}</span></span>
+  <button data-a="newPatient">Novo paciente</button><button class="pri" data-a="newSession">+ Nova sessão</button></div></div>
+
+  <section class="card hojep">
+   <div class="hh"><h2>Agenda dos próximos dias <span class="cnt">${vivas.filter(s => s.tipo === 'sessao').length}</span></h2><a class="btn sm" href="#agenda">Abrir agenda ↗</a></div>
+   <div class="hb">
+    <div class="nextup">${nx ? `<small>A seguir · ${fHora(nx.inicio)}</small><b>${esc(nx.patients?.nome)}</b><span>${fDiaLongo(nx.inicio)} · ${nx.modo}</span>
+      <div class="row" style="margin-top:auto">${isPsi() && nx.modo === 'online' ? `<button class="pri sm" data-a="goRoom" data-id="${nx.id}">Entrar na sala →</button>` : ''}<button class="sm" data-a="openSession" data-id="${nx.id}">Detalhes</button></div>`
+      : `<small>A seguir</small><b>Agenda livre</b><span>Nenhuma sessão marcada.</span><div class="row" style="margin-top:auto"><button class="pri sm" data-a="newSession">Marcar sessão →</button></div>`}</div>
+    <div class="tl"><div class="tlh">${marcas.map(x => `<span style="left:${(x - h0) / (h1 - h0) * 100}%">${p2(x)}:00</span>`).join('')}${pnow != null ? `<i class="tlnowb" style="left:${pnow}%">${fHora(now)}</i>` : ''}</div>
+     ${dias.map((d, i) => `<div class="tlr"><span class="tld">${nomeDia(d, i)}<small>${d.getDate()}/${p2(d.getMonth() + 1)}</small></span><div class="tlt">${marcas.map(x => `<i class="tlg" style="left:${(x - h0) / (h1 - h0) * 100}%"></i>`).join('')}${vivas.filter(s => startDay(s.inicio).getTime() === d.getTime()).map(chip).join('')}${i === 0 && pnow != null ? `<i class="tlnow" style="left:${pnow}%"></i>` : ''}</div></div>`).join('')}
+    </div>
    </div>
+  </section>
+
+  <div class="grid">
+   <section class="card sec c4"><h2><span>Financeiro <small class="mut">· ${now.toLocaleDateString('pt-BR', { month: 'long' })}</small></span><a class="btn sm ic" href="#financeiro" aria-label="Abrir financeiro">↗</a></h2>
+    <div class="giant">${brlh(recM)}</div><p class="mut sm" style="margin:2px 0 16px">recebido no mês</p>
+    <div class="split"><i style="width:${pct}%"></i><i style="width:${100 - pct}%"></i></div>
+    <div class="row between sm" style="margin-top:10px"><span><span class="dot ok"></span> Recebido ${brl(recM)}</span><span><span class="dot warn"></span> A receber ${brl(aR)}</span></div></section>
+   <section class="card sec c4"><h2><span>Hoje</span><a class="btn sm ic" href="#pacientes" aria-label="Abrir pacientes">↗</a></h2>
+    <div class="row" style="gap:28px;align-items:flex-end"><div><div class="giant">${hoje.filter(s => s.tipo === 'sessao').length}</div><p class="mut sm" style="margin:2px 0 0">sessões hoje</p></div><div><div class="giant">${nAtivos.length}</div><p class="mut sm" style="margin:2px 0 0">pacientes ativos</p></div></div>
+    <div class="list" style="margin-top:14px">${hoje.filter(s => s.tipo === 'sessao').map(s => `<div class="pill"><span class="nw num mut" style="width:44px">${fHora(s.inicio)}</span><span class="grow">${esc(s.patients?.nome)}</span><button class="ck ${s.status === 'realizada' ? 'on' : ''}" data-a="toggleDone" data-id="${s.id}" aria-label="Marcar como realizada" title="Realizada">${s.status === 'realizada' ? '✓' : ''}</button></div>`).join('')}</div></section>
+   <section class="card sec c4"><h2><span>Pendências ${pend.length ? `<span class="cnt">${pend.length}</span>` : ''}</span></h2><div class="list">${pend.join('') || '<div class="empty">Nada pendente.</div>'}</div></section>
+   <section class="card sec c12"><h2>Tarefas</h2><form data-f="task" class="row" style="flex-wrap:nowrap;margin-bottom:6px"><input name="texto" placeholder="Nova tarefa" required aria-label="Nova tarefa"><button class="pri">Adicionar</button></form>
+    <div class="list">${tasks.map(t => `<div class="pill"><button class="ck ${t.feito ? 'on' : ''}" data-a="taskToggle" data-id="${t.id}" data-v="${t.feito ? 0 : 1}" aria-label="Concluir">${t.feito ? '✓' : ''}</button><span class="grow" style="${t.feito ? 'text-decoration:line-through;color:var(--mut)' : ''}">${esc(t.texto)}</span><button class="sm ghost" data-a="taskDel" data-id="${t.id}" aria-label="Excluir tarefa">✕</button></div>`).join('')}</div></section>
   </div>`;
 };
 
