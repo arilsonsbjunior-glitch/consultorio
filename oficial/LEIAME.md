@@ -1,4 +1,4 @@
-# Sereno — gestão de consultório de psicologia
+# Paz na Psicologia — gestão de consultório
 
 App completo para a psicóloga, a secretária e o portal do paciente.
 
@@ -57,17 +57,18 @@ O e-mail padrão do Supabase só envia para a própria equipe do projeto. Para o
 
 ## Passo 4 — Publicar as funções do servidor
 
-São 7 funções, e cada uma está em `supabase/functions/<nome>/index.ts`. No Supabase:
+São 8 funções, e cada uma está em `supabase/functions/<nome>/index.ts`. No Supabase:
 
 1. Abra **Edge Functions → Deploy a new function → Via Editor**.
-2. Dê **exatamente** o nome da pasta: `pagamento`, `pix`, `mp-webhook`, `sala`, `notificar`, `lembretes` e `ics`.
+2. Dê **exatamente** o nome da pasta: `pagamento`, `pix`, `mp-webhook`, `sala`, `notificar`, `lembretes`, `ics` e `google`.
 3. Apague o código de exemplo, cole o conteúdo do `index.ts` correspondente e clique em **Deploy**.
-4. Em três delas, desligue a verificação de login: abra a função → **Settings** → desligue **Enforce JWT Verification**.
+4. Em quatro delas, desligue a verificação de login: abra a função → **Settings** → desligue **Enforce JWT Verification**.
    - `mp-webhook` (o Mercado Pago chama sem login)
    - `lembretes` (protegida pelo CRON_SECRET)
    - `ics` (protegida por um link secreto)
+   - `google` (o Google devolve a pessoa para cá depois que ela autoriza)
 
-Quem preferir o terminal pode publicar tudo com `npx supabase functions deploy`. O arquivo `supabase/config.toml` já desliga o JWT nas três.
+Quem preferir o terminal pode publicar tudo com `npx supabase functions deploy`. O arquivo `supabase/config.toml` já desliga o JWT nas quatro.
 
 ## Passo 5 — Chaves e segredos
 
@@ -124,7 +125,34 @@ $$);
 
 Quando o paciente paga (Pix ou cartão), o Mercado Pago avisa o servidor. A sessão vira "paga", a sala de vídeo é liberada e o paciente recebe o e-mail de confirmação.
 
-## Passo 8 — Daily.co (sala de vídeo privada)
+## Passo 8 — Google Meet (sala de vídeo)
+
+É o padrão do app. Cada sessão online paga ganha um link próprio do Google Meet, criado na conta Google da psicóloga. O evento entra sozinho no Google Agenda dela e o paciente recebe o convite do Google. No plano grátis do Google, chamadas de duas pessoas podem durar até 24 horas.
+
+Configuração (uma vez só, uns 15 minutos):
+
+1. Entre em **console.cloud.google.com** com a conta Google da psicóloga e crie um projeto (ex.: `paz-na-psicologia`).
+2. Em **APIs e serviços → Biblioteca**, ative a **Google Calendar API**.
+3. Em **APIs e serviços → Tela de consentimento OAuth** (ou **Google Auth Platform**):
+   - tipo **Externo**, nome do app "Paz na Psicologia", e-mail de suporte dela;
+   - em **Público-alvo**, clique em **Publicar app** (colocar "Em produção").
+   > Importante: se o app ficar "Em teste", o Google desconecta a conta a cada 7 dias. Em produção ele não pede verificação para uso próprio; só mostra o aviso "app não verificado" na hora de conectar. Aí é só clicar em **Avançado → Acessar**.
+4. Em **Credenciais → Criar credenciais → ID do cliente OAuth**:
+   - tipo **Aplicativo da Web**;
+   - em **URIs de redirecionamento autorizados**, coloque `https://SEU-PROJETO.supabase.co/functions/v1/google`.
+5. Copie o **ID do cliente** para o segredo `GOOGLE_CLIENT_ID` e a **Chave secreta** para `GOOGLE_CLIENT_SECRET` (Supabase → Edge Functions → Secrets).
+6. No app, entre como psicóloga, vá em **Ajustes → Videochamada → Conectar Google** e autorize.
+
+Como fica amarrado ao pagamento:
+
+- O link do Meet só é criado quando a sessão é paga (ou marcada como isenta). Antes disso, ele não existe.
+- Os links ficam numa tabela que nem o paciente nem a secretária conseguem ler. O paciente só recebe o link pelo app, na hora da sessão, ou pelo convite do Google depois de pagar.
+- Se a sessão for cancelada ou remarcada, o evento do Google Agenda é apagado ou movido sozinho em até 15 minutos (pela função `lembretes`).
+- Quem não foi convidado e tentar entrar pelo link cai no "Pedir para participar", e a psicóloga decide se aceita.
+
+## Passo 8b — Daily.co (opcional, sala dentro do app)
+
+Só se preferir a chamada dentro do próprio app em vez do Meet (escolha em **Ajustes → Videochamada**).
 
 1. Crie uma conta em **daily.co**. O subdomínio escolhido (ex.: `consultoriofulana`) vai em `DAILY_DOMAIN`.
 2. Em **Developers → API keys**, copie a chave para `DAILY_API_KEY`.

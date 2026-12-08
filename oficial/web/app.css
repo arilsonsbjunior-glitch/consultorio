@@ -342,3 +342,4 @@ button.pill:hover,a.pill:hover{background:rgba(255,255,255,.5)}
 body{background:linear-gradient(180deg,#b99aa6 0,#cfb9c1 240px,#e4d9dc 560px,#efebeb 900px,#f3f1f1 1200px) no-repeat,#f3f1f1}
 .tlc{min-width:118px}
 .nextup button:not(.pri){background:rgba(255,255,255,.28);border-color:rgba(255,255,255,.5);color:#fff;font-weight:600}
+.meetc{display:grid;gap:6px;justify-items:start;padding:28px}

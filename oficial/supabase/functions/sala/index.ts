@@ -69,12 +69,85 @@ function handler(fn: (req: Request) => Promise<Response>) {
   });
 }
 // ---- fim do trecho comum ----
+// ---- Google Meet (trecho comum) ----
+async function gToken(): Promise<string | null> {
+  if (!env("GOOGLE_CLIENT_ID") || !env("GOOGLE_CLIENT_SECRET")) return null;
+  const { data } = await admin.from("google_auth").select("refresh_token").eq("id", 1).maybeSingle();
+  if (!data?.refresh_token) return null;
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), refresh_token: data.refresh_token, grant_type: "refresh_token" }),
+  });
+  const j = await r.json();
+  if (!r.ok) { console.log("Google token", j); return null; }
+  return j.access_token;
+}
+const GCAL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+// Cria (uma vez) o evento no Google Agenda da psicóloga com link do Meet.
+// convidar=true só depois do pagamento: aí o paciente entra como convidado e recebe o convite do Google.
+async function garantirMeet(s: Any, pac: Any, convidar: boolean): Promise<string | null> {
+  const { data: ex } = await admin.from("salas").select("*").eq("session_id", s.id).maybeSingle();
+  const tk = await gToken();
+  if (ex?.url) {
+    if (tk && ex.event_id && convidar && !ex.convidado && pac?.email) {
+      const r = await fetch(`${GCAL}/${ex.event_id}?sendUpdates=all`, {
+        method: "PATCH", headers: { Authorization: `Bearer ${tk}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ attendees: [{ email: pac.email, displayName: pac.nome || undefined }] }),
+      });
+      if (r.ok) await admin.from("salas").update({ convidado: true }).eq("session_id", s.id); else console.log("Google convite", await r.text());
+    }
+    return ex.url;
+  }
+  if (!tk) return null;
+  const ini = new Date(s.inicio), fim = new Date(ini.getTime() + (s.dur || 50) * 60000);
+  const comConvite = convidar && !!pac?.email;
+  const body: Any = {
+    summary: `Sessão · ${String(pac?.nome || "Paciente").split(" ")[0]}`,
+    description: "Sessão online. Criada pelo app do consultório.",
+    start: { dateTime: ini.toISOString() }, end: { dateTime: fim.toISOString() },
+    visibility: "private", guestsCanSeeOtherGuests: false, guestsCanInviteOthers: false,
+    conferenceData: { createRequest: { requestId: String(s.id), conferenceSolutionKey: { type: "hangoutsMeet" } } },
+  };
+  if (comConvite) body.attendees = [{ email: pac.email, displayName: pac.nome || undefined }];
+  const H = { Authorization: `Bearer ${tk}`, "Content-Type": "application/json" };
+  const r = await fetch(`${GCAL}?conferenceDataVersion=1&sendUpdates=${comConvite ? "all" : "none"}`, { method: "POST", headers: H, body: JSON.stringify(body) });
+  const ev = await r.json();
+  if (!r.ok) { console.log("Google Agenda", ev); return null; }
+  let url: string | undefined = ev.hangoutLink;
+  for (let i = 0; i < 4 && !url; i++) {
+    await new Promise((ok) => setTimeout(ok, 1500));
+    const g = await (await fetch(`${GCAL}/${ev.id}`, { headers: H })).json();
+    url = g.hangoutLink;
+  }
+  if (!url) return null;
+  await admin.from("salas").upsert({ session_id: s.id, url, event_id: ev.id, inicio: s.inicio, convidado: comConvite });
+  return url;
+}
+// Mantém o Google Agenda igual ao app: apaga salas de sessões canceladas e move as remarcadas.
+async function sincronizarMeet() {
+  const tk = await gToken();
+  if (!tk) return 0;
+  const { data: ss } = await admin.from("salas").select("*, sessions(inicio,dur,status)");
+  let n = 0;
+  for (const x of ss || []) {
+    const s = x.sessions, H = { Authorization: `Bearer ${tk}`, "Content-Type": "application/json" };
+    if (!s || ["cancelada", "remarcada"].includes(s.status)) {
+      if (x.event_id) await fetch(`${GCAL}/${x.event_id}?sendUpdates=all`, { method: "DELETE", headers: H });
+      await admin.from("salas").delete().eq("session_id", x.session_id); n++;
+    } else if (x.inicio && new Date(x.inicio).getTime() !== new Date(s.inicio).getTime() && x.event_id) {
+      const ini = new Date(s.inicio), fim = new Date(ini.getTime() + (s.dur || 50) * 60000);
+      const r = await fetch(`${GCAL}/${x.event_id}?sendUpdates=all`, { method: "PATCH", headers: H, body: JSON.stringify({ start: { dateTime: ini.toISOString() }, end: { dateTime: fim.toISOString() } }) });
+      if (r.ok) { await admin.from("salas").update({ inicio: s.inicio }).eq("session_id", x.session_id); n++; }
+    }
+  }
+  return n;
+}
 // Libera a sala de vídeo: psicóloga sempre; paciente só com pagamento confirmado e no horário.
 handler(async (req) => {
   const me = await who(req);
   if (!me) return json({ erro: "Não autenticado" }, 401);
   const { session_id } = await req.json();
-  const { data: s } = await admin.from("sessions").select("*, patients(nome)").eq("id", session_id).maybeSingle();
+  const { data: s } = await admin.from("sessions").select("*, patients(nome,email)").eq("id", session_id).maybeSingle();
   if (!s || s.tipo !== "sessao") return json({ erro: "Sessão não encontrada" }, 404);
   const isPsi = me.role === "psicologo";
   const isPac = me.role === "paciente" && s.patient_id === me.patient_id;
@@ -85,6 +158,12 @@ handler(async (req) => {
     if (!s.pago && s.pag_metodo !== "isento") return json({ bloqueado: true, motivo: "pagamento", texto: "A sala é liberada assim que o pagamento é confirmado." });
     if (now < ini - 15 * 60000) return json({ bloqueado: true, motivo: "cedo", abre: new Date(ini - 15 * 60000).toISOString(), texto: "A sala abre 15 minutos antes do horário." });
     if (now > fim + 30 * 60000) return json({ bloqueado: true, motivo: "encerrada", texto: "O horário desta sessão já terminou." });
+  }
+  const st = await cfg();
+  if ((st?.sala_provedor || "meet") === "meet") {
+    const pago = s.pago || s.pag_metodo === "isento";
+    const url = await garantirMeet(s, s.patients, pago);
+    if (url) return json({ provedor: "meet", url });
   }
   const nomeUser = isPsi ? "Psicóloga" : String(s.patients?.nome || "Paciente").split(" ")[0];
   const key = env("DAILY_API_KEY");

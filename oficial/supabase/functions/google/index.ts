@@ -1,0 +1,184 @@
+// ---- trecho comum (igual em todas as funções) ----
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+};
+const json = (b: unknown, s = 200) =>
+  new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
+const env = (k: string) => Deno.env.get(k) ?? "";
+const admin = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
+
+// deno-lint-ignore no-explicit-any
+type Any = any;
+
+async function who(req: Request): Promise<Any | null> {
+  const t = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!t) return null;
+  const { data } = await admin.auth.getUser(t);
+  if (!data?.user) return null;
+  const { data: p } = await admin.from("profiles").select("*").eq("id", data.user.id).maybeSingle();
+  return p;
+}
+async function cfg(): Promise<Any> {
+  const { data } = await admin.from("settings").select("*").eq("id", 1).single();
+  return data;
+}
+const appUrl = (st: Any) => (env("APP_URL") || st?.app_url || "").replace(/\/$/, "");
+const brl = (n: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(n) || 0);
+const esc = (s: unknown) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+function quando(iso: string, tz = "America/Sao_Paulo") {
+  return new Date(iso).toLocaleString("pt-BR", {
+    timeZone: tz, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit",
+  });
+}
+function emailHtml(st: Any, titulo: string, corpo: string, botao?: { texto: string; url: string }) {
+  const marca = esc(st?.app_nome || "Consultório");
+  const prof = esc([st?.nome, st?.crp].filter(Boolean).join(" · "));
+  return `<!doctype html><html><body style="margin:0;background:#eef0e6;font-family:Manrope,Segoe UI,Helvetica,Arial,sans-serif;color:#1f2619">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:24px;padding:36px 32px;border:1px solid #dfe3d2">
+<tr><td style="font-size:15px;font-weight:700;color:#6c55d9;letter-spacing:-.01em">${marca}</td></tr>
+<tr><td style="padding-top:18px;font-size:24px;font-weight:700;line-height:1.25">${esc(titulo)}</td></tr>
+<tr><td style="padding-top:14px;font-size:16px;line-height:1.6;color:#3a4232">${corpo}</td></tr>
+${botao ? `<tr><td style="padding-top:26px"><a href="${esc(botao.url)}" style="display:inline-block;background:#9b87f5;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 26px;border-radius:999px">${esc(botao.texto)}</a></td></tr>` : ""}
+<tr><td style="padding-top:30px;font-size:13px;color:#7a8270;border-top:1px solid #eef0e6">${prof}<br>Mensagem automática. Por sigilo, nenhuma informação clínica é enviada por e-mail.</td></tr>
+</table></td></tr></table></body></html>`;
+}
+async function sendEmail(to: string | null | undefined, subject: string, html: string, attachments?: Any[]) {
+  const key = env("RESEND_API_KEY");
+  if (!key || !to) { console.log("[e-mail não enviado: Resend não configurado ou sem destinatário]", to, subject); return false; }
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: env("EMAIL_FROM") || "Consultório <onboarding@resend.dev>", to: [to], subject, html, attachments }),
+  });
+  if (!r.ok) console.log("Resend", r.status, await r.text());
+  return r.ok;
+}
+function handler(fn: (req: Request) => Promise<Response>) {
+  Deno.serve(async (req) => {
+    if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+    try { return await fn(req); } catch (e) {
+      console.error(e);
+      return json({ erro: String((e as Error)?.message || e) }, 500);
+    }
+  });
+}
+// ---- fim do trecho comum ----
+// ---- Google Meet (trecho comum) ----
+async function gToken(): Promise<string | null> {
+  if (!env("GOOGLE_CLIENT_ID") || !env("GOOGLE_CLIENT_SECRET")) return null;
+  const { data } = await admin.from("google_auth").select("refresh_token").eq("id", 1).maybeSingle();
+  if (!data?.refresh_token) return null;
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), refresh_token: data.refresh_token, grant_type: "refresh_token" }),
+  });
+  const j = await r.json();
+  if (!r.ok) { console.log("Google token", j); return null; }
+  return j.access_token;
+}
+const GCAL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+// Cria (uma vez) o evento no Google Agenda da psicóloga com link do Meet.
+// convidar=true só depois do pagamento: aí o paciente entra como convidado e recebe o convite do Google.
+async function garantirMeet(s: Any, pac: Any, convidar: boolean): Promise<string | null> {
+  const { data: ex } = await admin.from("salas").select("*").eq("session_id", s.id).maybeSingle();
+  const tk = await gToken();
+  if (ex?.url) {
+    if (tk && ex.event_id && convidar && !ex.convidado && pac?.email) {
+      const r = await fetch(`${GCAL}/${ex.event_id}?sendUpdates=all`, {
+        method: "PATCH", headers: { Authorization: `Bearer ${tk}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ attendees: [{ email: pac.email, displayName: pac.nome || undefined }] }),
+      });
+      if (r.ok) await admin.from("salas").update({ convidado: true }).eq("session_id", s.id); else console.log("Google convite", await r.text());
+    }
+    return ex.url;
+  }
+  if (!tk) return null;
+  const ini = new Date(s.inicio), fim = new Date(ini.getTime() + (s.dur || 50) * 60000);
+  const comConvite = convidar && !!pac?.email;
+  const body: Any = {
+    summary: `Sessão · ${String(pac?.nome || "Paciente").split(" ")[0]}`,
+    description: "Sessão online. Criada pelo app do consultório.",
+    start: { dateTime: ini.toISOString() }, end: { dateTime: fim.toISOString() },
+    visibility: "private", guestsCanSeeOtherGuests: false, guestsCanInviteOthers: false,
+    conferenceData: { createRequest: { requestId: String(s.id), conferenceSolutionKey: { type: "hangoutsMeet" } } },
+  };
+  if (comConvite) body.attendees = [{ email: pac.email, displayName: pac.nome || undefined }];
+  const H = { Authorization: `Bearer ${tk}`, "Content-Type": "application/json" };
+  const r = await fetch(`${GCAL}?conferenceDataVersion=1&sendUpdates=${comConvite ? "all" : "none"}`, { method: "POST", headers: H, body: JSON.stringify(body) });
+  const ev = await r.json();
+  if (!r.ok) { console.log("Google Agenda", ev); return null; }
+  let url: string | undefined = ev.hangoutLink;
+  for (let i = 0; i < 4 && !url; i++) {
+    await new Promise((ok) => setTimeout(ok, 1500));
+    const g = await (await fetch(`${GCAL}/${ev.id}`, { headers: H })).json();
+    url = g.hangoutLink;
+  }
+  if (!url) return null;
+  await admin.from("salas").upsert({ session_id: s.id, url, event_id: ev.id, inicio: s.inicio, convidado: comConvite });
+  return url;
+}
+// Mantém o Google Agenda igual ao app: apaga salas de sessões canceladas e move as remarcadas.
+async function sincronizarMeet() {
+  const tk = await gToken();
+  if (!tk) return 0;
+  const { data: ss } = await admin.from("salas").select("*, sessions(inicio,dur,status)");
+  let n = 0;
+  for (const x of ss || []) {
+    const s = x.sessions, H = { Authorization: `Bearer ${tk}`, "Content-Type": "application/json" };
+    if (!s || ["cancelada", "remarcada"].includes(s.status)) {
+      if (x.event_id) await fetch(`${GCAL}/${x.event_id}?sendUpdates=all`, { method: "DELETE", headers: H });
+      await admin.from("salas").delete().eq("session_id", x.session_id); n++;
+    } else if (x.inicio && new Date(x.inicio).getTime() !== new Date(s.inicio).getTime() && x.event_id) {
+      const ini = new Date(s.inicio), fim = new Date(ini.getTime() + (s.dur || 50) * 60000);
+      const r = await fetch(`${GCAL}/${x.event_id}?sendUpdates=all`, { method: "PATCH", headers: H, body: JSON.stringify({ start: { dateTime: ini.toISOString() }, end: { dateTime: fim.toISOString() } }) });
+      if (r.ok) { await admin.from("salas").update({ inicio: s.inicio }).eq("session_id", x.session_id); n++; }
+    }
+  }
+  return n;
+}
+// Conecta a conta Google da psicóloga (para criar as salas no Google Meet).
+// POST {acao:'conectar'} → endereço de autorização do Google; POST {acao:'desconectar'};
+// GET ?code=&state= → volta do Google, guarda a chave e retorna ao app.
+handler(async (req) => {
+  const st = await cfg();
+  const volta = `${env("SUPABASE_URL")}/functions/v1/google`;
+  const u = new URL(req.url);
+  if (req.method === "GET") {
+    const code = u.searchParams.get("code"), state = u.searchParams.get("state");
+    const { data: ga } = await admin.from("google_auth").select("estado").eq("id", 1).maybeSingle();
+    const app = appUrl(st) || "/";
+    if (!code || !state || !ga?.estado || state !== ga.estado) return Response.redirect(`${app}/#ajustes`, 302);
+    const r = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ code, client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), redirect_uri: volta, grant_type: "authorization_code" }),
+    });
+    const t = await r.json();
+    if (!r.ok || !t.refresh_token) { console.log("Google troca", t); return Response.redirect(`${app}/#ajustes`, 302); }
+    const me = await (await fetch("https://www.googleapis.com/oauth2/v2/userinfo", { headers: { Authorization: `Bearer ${t.access_token}` } })).json();
+    await admin.from("google_auth").update({ refresh_token: t.refresh_token, estado: null, updated_at: new Date().toISOString() }).eq("id", 1);
+    await admin.from("settings").update({ google_email: me.email || "conectada", sala_provedor: "meet" }).eq("id", 1);
+    return Response.redirect(`${app}/#ajustes`, 302);
+  }
+  const me = await who(req);
+  if (!me || me.role !== "psicologo") return json({ erro: "Só a psicóloga pode conectar a conta Google" }, 403);
+  const { acao } = await req.json();
+  if (acao === "desconectar") {
+    await admin.from("google_auth").update({ refresh_token: null, estado: null }).eq("id", 1);
+    await admin.from("settings").update({ google_email: null }).eq("id", 1);
+    return json({ ok: true });
+  }
+  if (!env("GOOGLE_CLIENT_ID") || !env("GOOGLE_CLIENT_SECRET")) return json({ erro: "Falta configurar GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET no Supabase (veja o guia)." }, 400);
+  const estado = crypto.randomUUID();
+  await admin.from("google_auth").upsert({ id: 1, estado });
+  const p = new URLSearchParams({
+    client_id: env("GOOGLE_CLIENT_ID"), redirect_uri: volta, response_type: "code", access_type: "offline", prompt: "consent",
+    scope: "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.email", state: estado,
+  });
+  return json({ url: `https://accounts.google.com/o/oauth2/v2/auth?${p}` });
+});

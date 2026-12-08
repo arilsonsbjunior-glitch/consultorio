@@ -5,3 +5,5 @@ verify_jwt = false
 verify_jwt = false
 [functions.ics]
 verify_jwt = false
+[functions.google]
+verify_jwt = false

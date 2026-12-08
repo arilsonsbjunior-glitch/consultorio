@@ -38,7 +38,7 @@ function loginShell(conteudo) {
   clearInterval(fraseTimer);
   $('#root').innerHTML = `<div class="login"><section class="lpane"><div class="lin">${conteudo}</div></section>
   <aside class="lside" aria-hidden="true"><i class="b b1"></i><i class="b b2"></i><i class="b b3"></i><i class="b b4"></i>
-   <div class="lmark">${esc(INFO.app_nome || 'Sereno')}</div><p class="frase" id="frase">${esc(FRASES[0])}</p><div class="fdots">${FRASES.map((_, i) => `<span class="${i ? '' : 'on'}"></span>`).join('')}</div></aside></div>`;
+   <div class="lmark">${esc(INFO.app_nome || 'Paz na Psicologia')}</div><p class="frase" id="frase">${esc(FRASES[0])}</p><div class="fdots">${FRASES.map((_, i) => `<span class="${i ? '' : 'on'}"></span>`).join('')}</div></aside></div>`;
   let i = 0;
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) fraseTimer = setInterval(() => {
     const el = $('#frase'); if (!el) { clearInterval(fraseTimer); return; }
@@ -52,7 +52,7 @@ const ICO_PRO = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" str
 const ICO_PAC = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>';
 function showLogin(msg) {
   ME = null;
-  const nm = esc(INFO.app_nome || 'Sereno');
+  const nm = esc(INFO.app_nome || 'Paz na Psicologia');
   if (!LOGIN_TIPO) {
     loginShell(`
      <div class="lbrand">${nm}</div>
@@ -164,7 +164,12 @@ VIEWS.sala = async sid => {
   }
   const video = r.provedor === 'daily'
     ? `<iframe class="frame" src="${esc(r.url)}" allow="camera; microphone; fullscreen; display-capture; autoplay" title="Sala de vídeo"></iframe>`
-    : `<section class="glass sec"><div class="big">Sala pronta<small>A chamada abre em uma nova aba (Jitsi Meet).</small></div><div class="row" style="margin-top:16px"><a class="btn pri" href="${esc(r.url)}" target="_blank" rel="noopener">Abrir sala de vídeo</a>${isStaff() ? `<button data-a="copy" data-t="${esc(r.url)}">Copiar link</button>` : ''}</div>${isStaff() ? '<p class="sm mut" style="margin-top:12px">Configure o Daily.co para ter a sala dentro do app, privada e liberada só após o pagamento.</p>' : ''}</section>`;
+    : r.provedor === 'meet'
+    ? `<section class="card sec meetc"><svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="3" fill="#00897b"/><path d="M15 10.5 21 7v10l-6-3.5z" fill="#fbbc04"/><rect x="2" y="6" width="6" height="6" rx="2" fill="#4285f4"/><rect x="8" y="12" width="7" height="6" rx="2" fill="#34a853"/></svg>
+      <div class="big">Sala pronta no Google Meet<small>${isStaff() ? 'A chamada abre em uma nova aba, já com sua conta Google.' : 'A chamada abre em uma nova aba. Se o Google pedir, clique em “Pedir para participar” e aguarde a psicóloga aceitar.'}</small></div>
+      <div class="row" style="margin-top:18px"><a class="btn vinho" href="${esc(r.url)}" target="_blank" rel="noopener">Entrar no Google Meet →</a>${isStaff() ? `<button data-a="copy" data-t="${esc(r.url)}">Copiar link</button>` : ''}</div>
+      <p class="sm mut" style="margin-top:14px">${fDiaLongo(s.inicio)} às ${fHora(s.inicio)} · ${s.dur || 50} min</p></section>`
+    : `<section class="card sec"><div class="big">Sala pronta<small>A chamada abre em uma nova aba (Jitsi Meet).</small></div><div class="row" style="margin-top:16px"><a class="btn pri" href="${esc(r.url)}" target="_blank" rel="noopener">Abrir sala de vídeo</a>${isStaff() ? `<button data-a="copy" data-t="${esc(r.url)}">Copiar link</button>` : ''}</div>${isStaff() ? '<p class="sm mut" style="margin-top:12px">Conecte o Google Meet em Ajustes para a sala sair pela conta Google, liberada só após o pagamento.</p>' : ''}</section>`;
   return `<div class="top"><h1>${titulo}</h1><a class="btn" href="${back}">Sair da sala</a></div>
   <div class="${isPsi() ? 'room' : ''}">${video}${isPsi() ? `<section class="glass sec"><h2>Notas da sessão</h2><form data-f="endSession" data-id="${s.id}" data-p="${s.patient_id}" class="list"><textarea name="texto" style="min-height:300px" placeholder="Vão para a evolução do prontuário ao encerrar."></textarea><button class="pri">Encerrar e salvar no prontuário</button></form></section>` : ''}</div>`;
 };

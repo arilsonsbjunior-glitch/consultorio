@@ -10,7 +10,7 @@ create extension if not exists pgcrypto;
 create table if not exists settings (
   id int primary key default 1 check (id = 1),
   owner_email text not null default '',
-  app_nome text default 'Sereno',
+  app_nome text default 'Paz na Psicologia',
   nome text default '', crp text default '', cpf text default '',
   cidade text default '', pix text default '', telefone text default '',
   politica_cancel_h int default 24,
@@ -389,3 +389,30 @@ end $$;
 revoke all on function handle_new_user() from public, anon, authenticated;
 grant execute on function public_info, log_access, free_slots, patient_confirm, patient_cancel,
   patient_reschedule, patient_book, patient_save_anamnese, patient_answer_scale to authenticated;
+
+-- ============ Google Meet ============
+-- Sala de vídeo pelo Google Meet da conta Google da psicóloga.
+-- A chave de acesso ao Google e os links das salas ficam em tabelas sem nenhuma regra de leitura:
+-- só as funções do servidor enxergam. Assim o paciente nunca vê o link antes de pagar.
+alter table settings add column if not exists sala_provedor text not null default 'meet';
+alter table settings add column if not exists google_email text;
+create table if not exists google_auth (
+  id int primary key default 1 check (id = 1),
+  refresh_token text,
+  estado text,
+  updated_at timestamptz default now()
+);
+alter table google_auth enable row level security;
+insert into google_auth (id) values (1) on conflict do nothing;
+create table if not exists salas (
+  session_id uuid primary key references sessions(id) on delete cascade,
+  url text not null,
+  event_id text,
+  inicio timestamptz,
+  convidado boolean default false,
+  created_at timestamptz default now()
+);
+alter table salas enable row level security;
+
+-- nome da marca
+update settings set app_nome = 'Paz na Psicologia' where id = 1 and coalesce(app_nome, 'Sereno') = 'Sereno';
