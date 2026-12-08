@@ -1,0 +1,17 @@
+{
+  "name": "Sereno — gestão clínica",
+  "short_name": "Sereno",
+  "description": "Agenda, prontuário, pagamentos e portal do paciente.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f3f2ee",
+  "theme_color": "#0b0c12",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,173 @@
+'use strict';
+/* ===== Portal do paciente ===== */
+const quandoRel = d => {
+  const ms = D(d) - new Date(), h = ms / 36e5;
+  if (ms < 0) return 'agora';
+  if (h < 1) return `em ${Math.max(1, Math.round(ms / 6e4))} min`;
+  if (h < 24) return `em ${Math.round(h)} h`;
+  const dd = Math.round((startDay(d) - startDay(new Date())) / 864e5);
+  return dd === 1 ? 'amanhã' : `em ${dd} dias`;
+};
+const maxRem = () => (INFO.max_remarcacoes ?? 1);
+const antecOk = s => D(s.inicio) - new Date() >= (+INFO.politica_cancel_h || 24) * 36e5;
+const podeRemarcar = s => (s.remarcacoes || 0) < maxRem() && antecOk(s);
+const motivoSemRemarcar = s => (s.remarcacoes || 0) >= maxRem() ? 'Já remarcada uma vez. Para mudar de novo, fale com sua psicóloga.' : !antecOk(s) ? `Menos de ${+INFO.politica_cancel_h || 24} h para a sessão: para remarcar ou cancelar, fale com sua psicóloga.` : '';
+const pagoOk = s => s.pago || s.pag_metodo === 'isento';
+
+VIEWS.inicio = async () => {
+  const now = new Date();
+  const [ss, an, sc, md] = await Promise.all([
+    q(sb.from('sessions').select('*').eq('tipo', 'sessao').not('status', 'in', '(cancelada,remarcada)').gte('inicio', new Date(now - 3 * 36e5).toISOString()).order('inicio').limit(6)),
+    q(sb.from('anamnese').select('status').maybeSingle()),
+    q(sb.from('scales').select('id').eq('status', 'pendente')),
+    q(sb.from('mood').select('nota').eq('dia', ymd(now)).maybeSingle())
+  ]);
+  const nx = ss.find(s => D(s.inicio).getTime() + (s.dur + 30) * 6e4 > now.getTime());
+  const pend = (an?.status === 'solicitada' ? 1 : 0) + sc.length;
+  let acao = '';
+  if (nx) {
+    const abre = new Date(D(nx.inicio) - 15 * 6e4);
+    const bts = [];
+    if (!pagoOk(nx)) bts.push(`<button class="pri" data-a="pay" data-ids="${nx.id}">Pagar agora · ${brl(nx.valor)}</button>`);
+    if (exigePrazo(nx)) bts.unshift(`<p class="sm" style="flex-basis:100%;margin:0 0 4px"><b>Pague até ${fDiaLongo(prazoDe(nx))} às ${fHora(prazoDe(nx))}</b> para garantir o horário.</p>`);
+    else if (nx.modo === 'online') bts.push(now >= abre ? `<a class="btn pri" href="#sala-${nx.id}">Entrar na sessão</a>` : `<button class="pri" disabled>A sala abre às ${fHora(abre)}</button>`);
+    if (nx.status === 'agendada' && D(nx.inicio) > now) bts.push(`<button data-a="confirm" data-id="${nx.id}">Confirmar presença</button>`);
+    acao = bts.join('');
+  }
+  return `<div class="top"><div><p class="mut cap" style="margin:0">${fDiaLongo(now)}</p><h1>Olá${ME.nome ? ', ' + esc(first(ME.nome)) : ''}</h1></div></div>
+  <div class="grid">
+   <section class="glass sec c7 hero"><div class="big">${nx ? 'Próxima sessão' : 'Sem sessão marcada'}<small>${nx ? `${fDiaLongo(nx.inicio)} às ${fHora(nx.inicio)} · ${quandoRel(nx.inicio)}` : 'Escolha um horário livre na agenda da sua psicóloga.'}</small></div>
+    ${nx ? `<div class="row" style="margin:14px 0 6px"><span class="tag s-${nx.status}">${nx.status}</span><span class="tag">${nx.modo}</span>${payTag(nx)}</div>
+     <p class="sm mut">${nx.modo === 'online' ? (pagoOk(nx) ? 'A sala de vídeo abre 15 minutos antes do horário. Use fones e um lugar reservado.' : 'A sala de vídeo é liberada assim que o pagamento é confirmado.') : 'Sessão presencial.'}</p>
+     <div class="row" style="margin-top:12px">${acao}</div>` : `<div class="row" style="margin-top:16px"><button class="pri" data-a="book">Agendar sessão</button></div>`}</section>
+   <div class="c5 stackc">
+    <section class="glass sec"><h2>Como você está hoje?</h2>${md ? `<p style="margin:0">Registrado: <b>${EMO[md.nota]} ${HUMOR[md.nota]}</b>. <a href="#humor">Adicionar detalhes</a></p>` : `<div class="emo">${[1, 2, 3, 4, 5].map(n => `<button data-a="moodQuick" data-n="${n}" aria-label="${HUMOR[n]}">${EMO[n]}</button>`).join('')}</div><p class="sm mut" style="margin:10px 0 0">Toque em um rosto. Você pode detalhar no diário.</p>`}</section>
+    <section class="glass sec"><h2>Pendências</h2>${pend ? `<a class="pill" href="#formularios" style="text-decoration:none"><span class="tag p-aberto">${pend}</span><span class="grow">${an?.status === 'solicitada' ? 'Ficha inicial' : ''}${an?.status === 'solicitada' && sc.length ? ' e ' : ''}${sc.length ? sc.length + (sc.length === 1 ? ' questionário' : ' questionários') : ''} para responder</span>→</a>` : '<div class="empty">Nada pendente.</div>'}</section>
+   </div>
+  </div>`;
+};
+ACT.confirm = async el => { await q(sb.rpc('patient_confirm', { sid: el.dataset.id })); toast('Presença confirmada'); render(); };
+ACT.moodQuick = async el => { await q(sb.from('mood').upsert({ patient_id: ME.patient_id, dia: ymd(new Date()), nota: +el.dataset.n }, { onConflict: 'patient_id,dia' })); toast('Registrado. Obrigada!'); render(); };
+ACT.pay = el => {
+  const ids = el.dataset.ids;
+  openModal(`<h2>Como você quer pagar?</h2><div class="list">
+   <button class="pill" data-a="pixNew" data-ids="${ids}"><span class="grow"><b>Pix</b><br><span class="sm mut">QR Code e copia e cola, salvos no app</span></span>→</button>
+   <button class="pill" data-a="payCard" data-ids="${ids}"><span class="grow"><b>Cartão de crédito</b><br><span class="sm mut">Pagamento seguro pelo Mercado Pago</span></span>→</button></div>
+   <div class="row end"><button data-a="close">Voltar</button></div>`);
+};
+ACT.payCard = async el => {
+  el.disabled = true;
+  try { const r = await fn('pagamento', { session_ids: el.dataset.ids.split(',') }); location.href = r.url; }
+  catch (e) {
+    el.disabled = false;
+    if (INFO.pix) openModal(`<h2>Pagamento</h2><p>${esc(e.message)}</p><p>Chave Pix: <b>${esc(INFO.pix)}</b></p><div class="row end"><button data-a="copy" data-t="${esc(INFO.pix)}">Copiar chave</button><button class="pri" data-a="close">Ok</button></div>`);
+    else toast(e.message, true);
+  }
+};
+
+VIEWS.sessoes = async () => {
+  const now = new Date();
+  const ss = await q(sb.from('sessions').select('*').eq('tipo', 'sessao').order('inicio', { ascending: false }).limit(60));
+  const fut = ss.filter(s => D(s.inicio) > new Date(now - 90 * 6e4) && !['cancelada', 'remarcada'].includes(s.status)).reverse();
+  const pas = ss.filter(s => !fut.includes(s)).slice(0, 20);
+  return `<div class="top"><h1>Minhas sessões</h1><button class="pri" data-a="book">Reservar horário</button></div>
+  <p class="mut" style="margin:-10px 6px 0">Escolha um horário livre na agenda. Cada sessão pode ser remarcada uma vez, com ${+INFO.politica_cancel_h || 24} h de antecedência. ${INFO.cancelar_sem_pagamento !== false ? `O pagamento deve ser feito até ${+INFO.prazo_pagamento_h || 24} horas antes da sessão; sem ele, o horário é liberado.` : ''} A sala online abre só para sessões pagas.</p>
+  <section class="glass sec"><h2>Próximas</h2><div class="list">${fut.map(s => `<div class="pill"><span class="grow"><b class="cap">${fDiaLongo(s.inicio)}</b> · <span class="num">${fHora(s.inicio)}</span><br><span class="sm mut">${s.modo} · <span class="s-${s.status}">${s.status}</span></span> ${payTag(s)}${exigePrazo(s) ? `<br><span class="sm p-pendente">Pague até ${fDT(prazoDe(s))} para garantir o horário</span>` : ''}${motivoSemRemarcar(s) ? `<br><span class="sm mut">${motivoSemRemarcar(s)}</span>` : ''}</span>
+   <span class="row" style="justify-content:flex-end">${s.status === 'agendada' ? `<button class="sm" data-a="confirm" data-id="${s.id}">Confirmar</button>` : ''}${podeRemarcar(s) ? `<button class="sm" data-a="book" data-sid="${s.id}">Remarcar</button>` : ''}${antecOk(s) ? `<button class="sm danger" data-a="pcancel" data-id="${s.id}">Cancelar</button>` : ''}</span></div>`).join('') || '<div class="empty">Nenhuma sessão marcada.</div>'}</div>
+   <p class="sm mut" style="margin-top:12px">${esc(INFO.politica_texto || '')}</p></section>
+  <section class="glass sec"><h2>Anteriores</h2><table class="stack"><thead><tr><th>Data</th><th>Situação</th><th>Pagamento</th></tr></thead><tbody>${pas.map(s => `<tr><td class="nw">${fDT(s.inicio)}</td><td class="s-${s.status}">${s.status}</td><td>${payTag(s) || '—'}</td></tr>`).join('') || '<tr><td colspan="3" class="mut">Nenhuma ainda.</td></tr>'}</tbody></table></section>`;
+};
+ACT.book = async el => {
+  const sid = el.dataset.sid || '';
+  if (sid) {
+    const s0 = await q(sb.from('sessions').select('*').eq('id', sid).single());
+    if (!podeRemarcar(s0)) { toast(motivoSemRemarcar(s0), true); return; }
+  }
+  const L = await q(sb.rpc('free_slots', { dias: 30 }));
+  if (!L.length) { openModal(`<h2>Sem horários livres</h2><p>Não há horários disponíveis nos próximos 30 dias. Fale com sua psicóloga.</p><div class="row end"><button class="pri" data-a="close">Ok</button></div>`); return; }
+  const g = {}; L.forEach(t => { const k = ymd(D(t)); (g[k] = g[k] || []).push(t); });
+  openModal(`<h2>${sid ? 'Escolha o novo horário' : 'Agendar sessão'}</h2>${sid ? '<div class="banner" style="margin-bottom:14px">Atenção: cada sessão pode ser remarcada <b>só uma vez</b> pelo portal.</div>' : ''}<div class="slots">${Object.keys(g).slice(0, 14).map(k => `<div><div class="d">${fDiaLongo(parseYmd(k))}</div><div class="row">${g[k].map(t => `<button class="sm" data-a="pickSlot" data-ts="${t}" data-sid="${sid}">${fHora(t)}</button>`).join('')}</div></div>`).join('')}</div><div class="row end"><button data-a="close">Fechar</button></div>`);
+};
+ACT.pickSlot = el => {
+  const t = el.dataset.ts, sid = el.dataset.sid;
+  confirmBox(`${sid ? 'Remarcar para' : 'Agendar'} <b>${fDiaLongo(t)} às ${fHora(t)}</b>?`, async () => {
+    if (sid) { await q(sb.rpc('patient_reschedule', { sid, novo: t })); fn('notificar', { tipo: 'remarcacao', session_id: sid }).catch(() => {}); toast('Sessão remarcada'); render(); return; }
+    const nid = await q(sb.rpc('patient_book', { novo: t }));
+    fn('notificar', { tipo: 'agendamento', session_id: nid }).catch(() => {});
+    render();
+    setTimeout(() => {
+      const pz = new Date(D(t).getTime() - (+INFO.prazo_pagamento_h || 24) * 36e5);
+      openModal(`<h2>Horário reservado</h2><p><b class="cap">${fDiaLongo(t)}</b> às <b>${fHora(t)}</b>.</p>
+      <div class="banner">Para garantir o horário, faça o pagamento até <b>${fDiaLongo(pz)} às ${fHora(pz)}</b>.${INFO.cancelar_sem_pagamento !== false ? ' Depois disso, o horário volta a ficar livre.' : ''} O link da sala de vídeo é liberado assim que o pagamento é confirmado.</div>
+      <div class="row end"><button data-a="close">Pagar depois</button><button class="pri" data-a="pay" data-ids="${nid}">Pagar agora</button></div>`);
+    }, 60);
+  }, sid ? 'Remarcar' : 'Reservar', false);
+};
+ACT.pcancel = el => confirmBox(`Cancelar esta sessão?<br><span class="sm mut">${esc(INFO.politica_texto || '')}</span>`, async () => { await q(sb.rpc('patient_cancel', { sid: el.dataset.id })); toast('Sessão cancelada'); render(); }, 'Cancelar sessão');
+
+VIEWS.pagamentos = async () => {
+  const [ss, px] = await Promise.all([
+    q(sb.from('sessions').select('*').eq('tipo', 'sessao').not('status', 'in', '(cancelada,remarcada)').order('inicio', { ascending: false }).limit(80)),
+    q(sb.from('pix_charges').select('*').order('created_at', { ascending: false }).limit(20))
+  ]);
+  const pagas = new Set(ss.filter(s => s.pago).map(s => s.id));
+  const pixAb = px.filter(c => c.status === 'pendente' && !c.session_ids.every(i => pagas.has(i)) && (!c.expira_em || D(c.expira_em) > new Date()));
+  const ab = ss.filter(s => ['pendente', 'vencido', 'aberto'].includes(payStatus(s))).reverse(), pg = ss.filter(s => s.pago);
+  return `<div class="top"><h1>Pagamentos</h1></div>
+  ${pixAb.length ? `<section class="glass sec hero"><h2>Seus códigos Pix</h2><div class="list">${pixAb.map(c => `<button class="pill" data-a="pixOpen" data-id="${c.id}"><span class="grow"><b>${brl(c.valor)}</b> · ${c.session_ids.length} ${c.session_ids.length === 1 ? 'sessão' : 'sessões'}<br><span class="sm mut">Gerado em ${fDT(c.created_at)}${c.expira_em ? ' · vale até ' + fDT(c.expira_em) : ''}</span></span>Ver QR Code →</button>`).join('')}</div></section>` : ''}
+  <section class="glass sec"><h2>Em aberto</h2>${ab.length ? `<form data-f="paySel" class="list">${ab.map(s => `<label class="pill" style="cursor:pointer"><input type="checkbox" name="s_${s.id}" ${['pendente', 'vencido'].includes(payStatus(s)) || ab.indexOf(s) === 0 ? 'checked' : ''}><span class="grow"><b class="cap">${fDiaLongo(s.inicio)}</b> · ${fHora(s.inicio)}<br>${payTag(s)}${exigePrazo(s) ? ` <span class="sm p-pendente">até ${fDT(prazoDe(s))}</span>` : ''}</span>${brlh(s.valor)}</label>`).join('')}<div class="row end"><button class="pri">Pagar selecionadas</button></div></form>` : '<div class="empty">Tudo pago. Obrigada!</div>'}
+</section>
+  <section class="glass sec"><h2>Pagos</h2><table class="stack"><thead><tr><th>Sessão</th><th>Pago em</th><th class="n">Valor</th><th></th></tr></thead><tbody>${pg.map(s => `<tr><td class="nw">${fDT(s.inicio)}</td><td>${s.pago_em ? fData(s.pago_em) : '—'}${s.pag_metodo ? ' · ' + esc(s.pag_metodo) : ''}</td><td class="n">${brlh(s.valor)}</td><td class="n"><button class="sm" data-a="precibo" data-id="${s.id}">Recibo</button></td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nenhum pagamento ainda.</td></tr>'}</tbody></table></section>`;
+};
+FORM.paySel = async () => {
+  const ids = [...$$('form[data-f=paySel] input:checked')].map(i => i.name.slice(2));
+  if (!ids.length) throw new Error('Selecione pelo menos uma sessão');
+  const b = document.createElement('button'); b.dataset.ids = ids.join(','); await ACT.pay(b);
+};
+ACT.precibo = async el => {
+  const [p, s] = await Promise.all([q(sb.from('patients').select('*').eq('id', ME.patient_id).single()), q(sb.from('sessions').select('*').eq('id', el.dataset.id).single())]);
+  imprimir('Recibo', reciboTexto(p, [s]));
+};
+
+VIEWS.humor = async () => {
+  const m = await q(sb.from('mood').select('*').order('dia'));
+  const hoje = m.find(e => e.dia === ymd(new Date()));
+  AFTER.push(() => { const s = $('#pmood'); s && lineChart(s, m.slice(-30).map(e => ({ label: fYmd(e.dia).slice(0, 5), v: e.nota })), 1, 5, [1, 2, 3, 4, 5]); });
+  return `<div class="top"><h1>Diário de humor</h1></div>
+  <div class="grid"><section class="glass sec c5"><h2>Registro do dia</h2><form data-f="mood" class="list">
+   <label>Dia<input type="date" name="dia" value="${ymd(new Date())}" max="${ymd(new Date())}"></label>
+   <div><span class="sm mut" style="font-weight:600">Como você está?</span><div class="row" style="margin-top:6px;justify-content:space-between">${[1, 2, 3, 4, 5].map(n => `<label class="chk" style="flex-direction:column;gap:2px;font-size:12px;color:var(--mut)"><input type="radio" name="nota" value="${n}" required ${hoje?.nota === n ? 'checked' : ''}><span style="font-size:26px">${EMO[n]}</span>${HUMOR[n]}</label>`).join('')}</div></div>
+   <div><span class="sm mut" style="font-weight:600">O que esteve presente?</span><div class="row" style="margin-top:6px">${TAGS.map(t => `<label class="chk sm"><input type="checkbox" name="t_${t}" ${(hoje?.tags || []).includes(t) ? 'checked' : ''}> ${t}</label>`).join('')}</div></div>
+   <label>Quer contar um pouco?<textarea name="texto" placeholder="O que aconteceu, o que você sentiu…">${esc(hoje?.texto || '')}</textarea></label>
+   <div class="row end"><button class="pri">Salvar</button></div></form><p class="sm mut">Só a sua psicóloga vê estes registros.</p></section>
+  <section class="glass sec c7"><h2>Últimos 30 registros</h2><div class="fig"><svg id="pmood" role="img" aria-label="Seu humor ao longo do tempo"></svg></div>
+   <div class="list" style="margin-top:12px">${m.slice(-7).reverse().map(e => `<div class="note"><span class="meta">${fYmd(e.dia)} · ${EMO[e.nota]} ${HUMOR[e.nota]}</span>${e.texto ? `<div class="txt">${esc(e.texto)}</div>` : ''}</div>`).join('') || '<div class="empty">Seus registros aparecem aqui.</div>'}</div></section></div>`;
+};
+FORM.mood = async d => {
+  const tags = Object.keys(d).filter(k => k.startsWith('t_')).map(k => k.slice(2));
+  await q(sb.from('mood').upsert({ patient_id: ME.patient_id, dia: d.dia || ymd(new Date()), nota: +d.nota, tags, texto: d.texto || null }, { onConflict: 'patient_id,dia' }));
+  toast('Registro salvo'); render();
+};
+
+VIEWS.formularios = async () => {
+  const [an, sc] = await Promise.all([q(sb.from('anamnese').select('*').maybeSingle()), q(sb.from('scales').select('*').eq('status', 'pendente').order('solicitada_em'))]);
+  const anamOk = an && an.status === 'solicitada';
+  return `<div class="top"><h1>Formulários</h1></div>
+  ${anamOk ? `<section class="glass sec"><h2>Ficha inicial (anamnese)</h2><p class="mut" style="margin-top:-6px">Responda com calma; você pode escrever o quanto quiser. Só a sua psicóloga terá acesso.</p><form data-f="panam" class="list">${ANAM.filter(a => a[0] !== 'obs').map(([k, l]) => `<label>${l}<textarea name="${k}">${esc(an.dados?.[k] || '')}</textarea></label>`).join('')}<div class="row end"><button class="pri">Enviar ficha</button></div></form></section>` : ''}
+  ${sc.map(s => `<section class="glass sec"><h2>${esc(SCALES[s.tipo] ? SCALES[s.tipo].nome.split(' · ')[0] + ' — questionário' : (s.titulo || 'Questionário'))}</h2><form data-f="pscale" data-id="${s.id}" data-t="${s.tipo}" class="list">${scaleForm(s)}<div class="row end"><button class="pri">Enviar respostas</button></div></form></section>`).join('')}
+  ${!anamOk && !sc.length ? '<section class="glass sec"><div class="empty">Nenhum formulário pendente. Quando sua psicóloga enviar algum, ele aparece aqui.</div></section>' : ''}`;
+};
+FORM.panam = async d => { await q(sb.rpc('patient_save_anamnese', { d })); toast('Ficha enviada. Obrigada!'); render(); };
+FORM.pscale = async (d, f) => {
+  const s = await q(sb.from('scales').select('*').eq('id', f.dataset.id).single());
+  const { r, e } = scaleCollect(s, f);
+  await q(sb.rpc('patient_answer_scale', { sid: s.id, r, e }));
+  toast('Respostas enviadas. Obrigada!'); render();
+};
+
+VIEWS.documentos = async () => {
+  const ds = await q(sb.from('documents').select('id,titulo,created_at').order('created_at', { ascending: false }));
+  return `<div class="top"><h1>Documentos</h1></div><section class="glass sec"><div class="list">${ds.map(d => `<div class="pill"><span class="grow"><b>${esc(d.titulo)}</b><br><span class="sm mut">${fData(d.created_at)}</span></span><button class="sm" data-a="pdocView" data-id="${d.id}">Abrir</button></div>`).join('') || '<div class="empty">Nenhum documento compartilhado ainda.</div>'}</div></section>`;
+};
+ACT.pdocView = async el => { const d = await q(sb.from('documents').select('*').eq('id', el.dataset.id).single()); openModal(`<h2>${esc(d.titulo)}</h2><div class="note"><div class="txt">${esc(d.texto)}</div></div><div class="row end"><button data-a="close">Fechar</button><button class="pri" data-a="pdocPrint" data-id="${d.id}">Imprimir / salvar PDF</button></div>`); };
+ACT.pdocPrint = async el => { const d = await q(sb.from('documents').select('*').eq('id', el.dataset.id).single()); imprimir(d.titulo, d.texto); };

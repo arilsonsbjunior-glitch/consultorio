@@ -1,0 +1,7 @@
+# Usado só se você publicar as funções pelo Supabase CLI.
+[functions.mp-webhook]
+verify_jwt = false
+[functions.lembretes]
+verify_jwt = false
+[functions.ics]
+verify_jwt = false
