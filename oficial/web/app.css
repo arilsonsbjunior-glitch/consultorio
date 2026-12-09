@@ -782,3 +782,5 @@ html,body{background:var(--fundo,#f4f0fc)!important}
 .pcard.doc .pci{background:var(--vinhoL);color:var(--vinho2)}
 .pcard b{font-weight:600}
 .pcard .tag{justify-self:start;margin-top:4px}
+div.pcard{cursor:default}div.pcard:hover{border-color:var(--line)}
+.pcard .danger{color:#c43a4b;padding:3px 8px;min-height:0}

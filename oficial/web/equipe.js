@@ -353,10 +353,12 @@ ACT.delScale = async el => { await q(sb.from('scales').delete().eq('id', el.data
 
 async function tabDocs(p) {
   const ds = await q(sb.from('documents').select('*').eq('patient_id', p.id).order('created_at', { ascending: false }));
-  return `<div class="row" style="margin-bottom:16px"><button data-a="docRecibo" data-id="${p.id}">Recibo</button>${Object.keys(DOCS).map(k => `<button data-a="docNew" data-k="${k}" data-id="${p.id}">${DOCS[k][0]}</button>`).join('')}</div>
-  <div class="list">${ds.map(d => `<div class="note"><span class="meta">${esc(d.titulo)} · ${fData(d.created_at)} ${d.compartilhado ? '<span class="tag p-pago">compartilhado</span>' : ''}</span><div class="txt" style="max-height:160px;overflow:auto">${esc(d.texto)}</div><div class="row end" style="margin-top:8px"><button class="sm" data-a="docPrint" data-id="${d.id}">Imprimir / PDF</button><button class="sm" data-a="docShare" data-id="${d.id}" data-v="${d.compartilhado ? 0 : 1}" data-p="${p.id}">${d.compartilhado ? 'Deixar de compartilhar' : 'Compartilhar com o paciente'}</button><button class="sm danger" data-a="docDel" data-id="${d.id}">Excluir</button></div></div>`).join('') || '<div class="empty">Nenhum documento. Gere recibos, declarações, contratos, termos e encaminhamentos — tudo fica guardado aqui.</div>'}</div>`;
+  return `<div class="row" style="margin-bottom:16px"><button class="vinho" data-a="docBranco" data-id="${p.id}">+ Documento em branco</button><button data-a="docRecibo" data-id="${p.id}">Recibo</button>${Object.keys(DOCS).map(k => `<button data-a="docNew" data-k="${k}" data-id="${p.id}">${DOCS[k][0]}</button>`).join('')}</div>
+  <div class="list">${ds.map(d => `<div class="note"><span class="meta">${esc(d.titulo)} · ${fData(d.created_at)} ${d.compartilhado ? '<span class="tag p-pago">compartilhado</span>' : ''}</span><div class="txt" style="max-height:160px;overflow:auto">${esc(d.texto)}</div><div class="row end" style="margin-top:8px"><button class="sm" data-a="docEdit" data-id="${d.id}">Editar</button><button class="sm" data-a="docPrint" data-id="${d.id}">Imprimir / PDF</button><button class="sm" data-a="docShare" data-id="${d.id}" data-v="${d.compartilhado ? 0 : 1}" data-p="${p.id}">${d.compartilhado ? 'Deixar de compartilhar' : 'Compartilhar com o paciente'}</button><button class="sm danger" data-a="docDel" data-id="${d.id}">Excluir</button></div></div>`).join('') || '<div class="empty">Nenhum documento. Gere recibos, declarações, contratos, termos e encaminhamentos — tudo fica guardado aqui.</div>'}</div>`;
 }
-function docEditor(pid, titulo, texto) { openModal(`<h2>${esc(titulo)}</h2><form data-f="doc" data-id="${pid}" data-t="${esc(titulo)}" class="list"><textarea name="texto" style="min-height:360px">${esc(texto)}</textarea><label class="chk"><input type="checkbox" name="share"> Compartilhar no portal do paciente</label><div class="row end"><button type="button" data-a="close">Cancelar</button><button type="button" data-a="docPrintRaw">Imprimir</button><button class="pri">Salvar</button></div></form>`); }
+function docEditor(pid, titulo, texto, doc) { openModal(`<h2>${doc ? 'Editar documento' : 'Novo documento'}</h2><form data-f="doc" data-id="${pid}" data-doc="${doc ? doc.id : ''}" class="list"><label>Título<input name="titulo" required value="${esc(titulo)}"></label><label>Texto<textarea name="texto" style="min-height:360px">${esc(texto)}</textarea></label><label class="chk"><input type="checkbox" name="share" ${doc?.compartilhado ? 'checked' : ''}> Compartilhar no app do paciente</label><div class="row end"><button type="button" data-a="close">Cancelar</button><button type="button" data-a="docPrintRaw">Imprimir</button><button class="pri">Salvar</button></div></form>`); }
+ACT.docBranco = el => docEditor(el.dataset.id, '', '');
+ACT.docEdit = async el => { const d = await q(sb.from('documents').select('*').eq('id', el.dataset.id).single()); docEditor(d.patient_id, d.titulo, d.texto, d); };
 ACT.docNew = async el => { const p = await q(sb.from('patients').select('*').eq('id', el.dataset.id).single()); const [t, f] = DOCS[el.dataset.k]; docEditor(p.id, t, f(p)); };
 ACT.docRecibo = async el => {
   const ss = await q(sb.from('sessions').select('id,inicio,valor,pago').eq('patient_id', el.dataset.id).eq('pago', true).order('inicio', { ascending: false }).limit(30));
@@ -371,12 +373,14 @@ FORM.reciboSel = async (d, f) => {
   docEditor(p.id, 'Recibo', reciboTexto(p, ss));
 };
 FORM.doc = async (d, f) => {
-  const share = !!d.share;
-  await q(sb.from('documents').insert({ patient_id: f.dataset.id, titulo: f.dataset.t, tipo: f.dataset.t, texto: d.texto, compartilhado: share }));
-  if (share) await fn('notificar', { tipo: 'documento', patient_id: f.dataset.id }).catch(() => ({}));
+  const share = !!d.share, titulo = d.titulo.trim() || 'Documento';
+  let antes = null;
+  if (f.dataset.doc) { antes = await q(sb.from('documents').select('compartilhado').eq('id', f.dataset.doc).single()); await q(sb.from('documents').update({ titulo, texto: d.texto, compartilhado: share }).eq('id', f.dataset.doc)); }
+  else await q(sb.from('documents').insert({ patient_id: f.dataset.id, titulo, tipo: titulo, texto: d.texto, compartilhado: share }));
+  if (share && !antes?.compartilhado) await fn('notificar', { tipo: 'documento', patient_id: f.dataset.id }).catch(() => ({}));
   closeModal(); toast('Documento salvo'); render();
 };
-ACT.docPrintRaw = () => { const f = $('#md form'); imprimir(f.dataset.t, f.querySelector('textarea').value); };
+ACT.docPrintRaw = () => { const f = $('#md form'); imprimir(f.querySelector('[name=titulo]').value, f.querySelector('textarea').value); };
 ACT.docPrint = async el => { const d = await q(sb.from('documents').select('*').eq('id', el.dataset.id).single()); imprimir(d.titulo, d.texto); };
 ACT.docShare = async el => { const v = el.dataset.v === '1'; await q(sb.from('documents').update({ compartilhado: v }).eq('id', el.dataset.id)); if (v) await fn('notificar', { tipo: 'documento', patient_id: el.dataset.p }).catch(() => ({})); toast(v ? 'Compartilhado no portal' : 'Não compartilhado'); render(); };
 ACT.docDel = el => confirmBox('Excluir este documento?', async () => { await q(sb.from('documents').delete().eq('id', el.dataset.id)); render(); }, 'Excluir');
@@ -548,10 +552,11 @@ ACT.feita = async el => {
 async function tabPedidos(p) {
   const [an, sc] = await Promise.all([q(sb.from('anamnese').select('*').eq('patient_id', p.id).maybeSingle()), q(sb.from('scales').select('*').eq('patient_id', p.id).order('solicitada_em', { ascending: false }))]);
   const cards = [];
-  if (an && an.status !== 'rascunho') cards.push({ t: 'Ficha inicial (anamnese)', em: an.updated_at, ok: ['respondida', 'revisada'].includes(an.status), novo: an.status === 'respondida', a: `data-a="verAnam" data-id="${p.id}"` });
-  sc.filter(s => !(s.status === 'respondida' && s.solicitada_em === s.respondida_em)).forEach(s => cards.push({ t: SCALES[s.tipo] ? SCALES[s.tipo].nome : (s.titulo || 'Questionário'), em: s.status === 'respondida' ? s.respondida_em : s.solicitada_em, ok: s.status === 'respondida', a: s.status === 'respondida' ? `data-a="viewScale" data-id="${s.id}"` : '' }));
+  if (an && an.status !== 'rascunho') cards.push({ t: 'Ficha inicial (anamnese)', em: an.updated_at, ok: ['respondida', 'revisada'].includes(an.status), novo: an.status === 'respondida', a: `data-a="verAnam" data-id="${p.id}"`, cancel: `data-a="cancelAnam" data-id="${p.id}"` });
+  sc.filter(s => !(s.status === 'respondida' && s.solicitada_em === s.respondida_em)).forEach(s => cards.push({ t: SCALES[s.tipo] ? SCALES[s.tipo].nome : (s.titulo || 'Questionário'), em: s.status === 'respondida' ? s.respondida_em : s.solicitada_em, ok: s.status === 'respondida', a: s.status === 'respondida' ? `data-a="viewScale" data-id="${s.id}"` : '', cancel: `data-a="cancelEsc" data-id="${s.id}"` }));
   return `<div class="row" style="margin-bottom:18px"><span class="mut sm" style="margin-right:4px">Enviar para o paciente:</span>${!an || an.status === 'rascunho' ? `<button class="sm vinho" data-a="askAnam" data-id="${p.id}">Ficha de anamnese</button>` : ''}<button class="sm" data-a="sendScale" data-t="phq9" data-id="${p.id}">PHQ-9</button><button class="sm" data-a="sendScale" data-t="gad7" data-id="${p.id}">GAD-7</button><button class="sm" data-a="customScale" data-id="${p.id}">Questionário próprio</button></div>
-  ${cards.length ? `<div class="cards">${cards.map(c => `<button class="pcard${c.ok ? ' ok' : ''}" ${c.a}><span class="pci">${c.ok ? '✓' : '…'}</span><b>${esc(c.t)}</b><span class="sm mut">${c.ok ? 'Respondido em ' : 'Enviado em '}${c.em ? fData(c.em) : "recentemente"}</span>${c.ok ? `<span class="tag p-pago">${c.novo ? 'nova resposta · ver' : 'ver respostas'}</span>` : '<span class="tag p-aberto">aguardando o paciente</span>'}</button>`).join('')}</div>`
+  ${cards.length ? `<div class="cards">${cards.map(c => c.ok ? `<button class="pcard ok" ${c.a}><span class="pci">✓</span><b>${esc(c.t)}</b><span class="sm mut">Respondido em ${c.em ? fData(c.em) : "recentemente"}</span><span class="tag p-pago">${c.novo ? 'nova resposta · ver' : 'ver respostas'}</span></button>`
+      : `<div class="pcard"><span class="pci">…</span><b>${esc(c.t)}</b><span class="sm mut">Enviado em ${c.em ? fData(c.em) : "recentemente"}</span><span class="row" style="gap:6px;margin-top:4px"><span class="tag p-aberto">aguardando o paciente</span><button class="sm ghost danger" ${c.cancel}>Cancelar envio</button></span></div>`).join('')}</div>`
     : '<div class="empty">Nada enviado ainda. Use os botões acima para mandar a ficha de anamnese ou um questionário. O paciente recebe um aviso e responde pelo app.</div>'}`;
 }
 ACT.verAnam = async el => {
@@ -563,3 +568,10 @@ ACT.verAnam = async el => {
   if (a.status === 'respondida') render();
 };
 ACT.irAnam = () => { closeModal(); ptab = 'anamnese'; render(); };
+
+ACT.cancelAnam = el => confirmBox('Cancelar o envio da ficha de anamnese? Ela some do app do paciente. O que já estiver escrito fica guardado.', async () => {
+  await q(sb.from('anamnese').update({ status: 'rascunho' }).eq('patient_id', el.dataset.id).eq('status', 'solicitada')); toast('Envio cancelado'); render();
+}, 'Cancelar envio');
+ACT.cancelEsc = el => confirmBox('Cancelar o envio deste questionário? Ele some do app do paciente.', async () => {
+  await q(sb.from('scales').delete().eq('id', el.dataset.id).eq('status', 'pendente')); toast('Envio cancelado'); render();
+}, 'Cancelar envio');
