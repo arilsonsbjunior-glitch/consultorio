@@ -468,3 +468,13 @@ end $$;
 grant all on google_busy, wa_log to service_role;
 grant select on google_busy, wa_log to authenticated;
 grant usage, select on all sequences in schema public to service_role;
+
+-- ===== Perfil do paciente: foto e cor do app (o paciente só mexe nesses dois campos, pela função abaixo) =====
+alter table profiles add column if not exists foto text;
+alter table profiles add column if not exists cor text;
+create or replace function set_my_profile(foto text, cor text) returns void
+language sql security definer set search_path = public as $$
+  update profiles set foto = left(set_my_profile.foto, 300000), cor = left(set_my_profile.cor, 20) where id = auth.uid();
+$$;
+revoke all on function set_my_profile(text, text) from public, anon;
+grant execute on function set_my_profile(text, text) to authenticated;

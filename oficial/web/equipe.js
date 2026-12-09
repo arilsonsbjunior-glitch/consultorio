@@ -403,7 +403,14 @@ VIEWS.financeiro = async () => {
   const vis = linhas.filter(r => finFiltro === 'todos' || (finFiltro === 'pendente' ? r.sit !== 'em dia' : r.sit === 'em dia'));
   const totAtr = linhas.filter(r => r.atr).length, totAb = linhas.reduce((t, r) => t + r.aberto, 0);
   const tagSit = { 'atrasado': '<span class="tag p-vencido">pagamento atrasado</span>', 'aguardando': '<span class="tag p-aberto">aguardando pagamento</span>', 'em dia': '<span class="tag p-pago">em dia</span>' };
-  const f = (v, t) => `<button class="${finFiltro === v ? 'on' : ''}" data-a="finFiltro" data-v="${v}">${t}</button>`;
+  const nPend = linhas.filter(r => r.sit !== 'em dia').length, nOk = linhas.length - nPend;
+  const f = (v, t, n, cls) => `<button class="${finFiltro === v ? 'on' : ''}" data-a="finFiltro" data-v="${v}">${t}<i class="cnt ${cls || ''}">${n}</i></button>`;
+  // rosca: situação dos pacientes
+  const nAtr = linhas.filter(r => r.sit === 'atrasado').length, nAg = linhas.filter(r => r.sit === 'aguardando').length, tot = linhas.length || 1;
+  const fatias = [[nOk, '#33b679', 'Em dia'], [nAg, '#f6bf26', 'Aguardando pagamento'], [nAtr, '#e5534b', 'Atrasado']];
+  let acc = 0; const C = 2 * Math.PI * 40;
+  const rosca = `<div class="rosca"><svg viewBox="0 0 100 100" width="132" height="132" aria-hidden="true"><circle cx="50" cy="50" r="40" fill="none" stroke="#f0eef5" stroke-width="13"/>${fatias.map(([n, c]) => { if (!n) return ''; const len = n / tot * C, el = `<circle cx="50" cy="50" r="40" fill="none" stroke="${c}" stroke-width="13" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-acc}" transform="rotate(-90 50 50)"/>`; acc += len; return el; }).join('')}<text x="50" y="49" text-anchor="middle" font-size="20" font-weight="600" fill="#09031c">${linhas.length}</text><text x="50" y="63" text-anchor="middle" font-size="8.5" fill="#76767b">pacientes</text></svg>
+   <ul>${fatias.map(([n, c, t]) => `<li><i style="background:${c}"></i><span>${t}</span><b>${Math.round(n / tot * 100)}%</b><span class="mut">${n} ${n === 1 ? 'paciente' : 'pacientes'}</span></li>`).join('')}</ul></div>`;
   // histórico: quanto entrou em cada um dos últimos 12 meses (pela data do pagamento)
   const hoje = new Date(), meses = [];
   for (let k = 11; k >= 0; k--) { const d = new Date(hoje.getFullYear(), hoje.getMonth() - k, 1); meses.push({ d, v: 0, n: 0 }); }
@@ -422,8 +429,9 @@ VIEWS.financeiro = async () => {
    <div class="barras">${meses.map((m, i) => `<div class="barra${i === 11 ? ' atual' : ''}" title="${mesNome(m.d)}: ${brl(m.v)} (${m.n} ${m.n === 1 ? 'sessão' : 'sessões'})"><span class="bv">${m.v ? NF.format(Math.round(m.v)) : ''}</span><i style="height:${Math.round(m.v / max * 100)}%"></i><span class="bm">${mesNome(m.d)}</span></div>`).join('')}</div>${porAno}</section>`;
   return `<div class="top"><h1>Financeiro</h1></div>
   ${hist}
-  <div class="row between" style="margin-top:8px"><h2 style="font-size:16px">Por paciente</h2><div class="seg" role="group" aria-label="Filtro">${f('todos', 'Todos')}${f('pendente', 'Com pendência')}${f('emdia', 'Em dia')}</div></div>
+  <h2 style="margin-top:8px">Por paciente</h2>
   <p class="mut" style="margin:0">${totAtr ? `${totAtr} ${totAtr === 1 ? 'paciente com pagamento atrasado' : 'pacientes com pagamento atrasado'} · ` : ''}${brl(totAb)} em aberto no total</p>
+  <div class="finbar">${rosca}<nav class="ftabs" role="tablist">${f('todos', 'Todos', linhas.length)}${f('pendente', 'Com pendência', nPend, 'bad')}${f('emdia', 'Em dia', nOk, 'ok')}</nav></div>
   <section class="card fin">${vis.length ? `<div class="finh"><span>Paciente</span><span>Pagas</span><span>A pagar</span><span class="n">Em aberto</span><span>Situação</span></div>` + vis.map(r => `<details class="finr"><summary><span><b>${esc(r.p.nome)}</b></span><span class="num">${r.pagas}</span><span class="num">${r.atr + r.fut}</span><span class="n">${brlh(r.aberto)}</span><span>${tagSit[r.sit]}</span></summary>
     <table class="stack fins"><thead><tr><th>Data</th><th>Sessão</th><th>Pagamento</th><th class="n">Valor</th></tr></thead><tbody>${r.l.map(x => `<tr class="click" data-a="openSession" data-id="${x.id}"><td class="nw">${fDT(x.inicio)}</td><td class="s-${x.status}">${x.status}</td><td>${payTag(x)}${x.pago && x.pago_em ? ` <span class="sm mut">em ${fData(x.pago_em)}</span>` : ''}</td><td class="n">${brlh(x.valor)}</td></tr>`).join('')}</tbody></table></details>`).join('') : '<div class="empty" style="margin:16px">Nenhum paciente aqui.</div>'}</section>`;
 };
@@ -512,25 +520,24 @@ ACT.exportAll = async () => {
    A psicóloga entra quando quiser; o paciente só 15 min antes e com o pagamento confirmado. */
 VIEWS.agendamentos = async () => {
   const agora = new Date(), desde = addDays(agora, -30), ate = addDays(agora, 30);
-  const todas = await q(sb.from('sessions').select('id,inicio,dur,modo,valor,status,pago,pag_metodo,tipo,patient_id, patients(nome,nome_social)').eq('tipo', 'sessao').in('status', ['agendada', 'confirmada']).gte('inicio', desde.toISOString()).lte('inicio', ate.toISOString()).order('inicio'));
-  // já começaram e ainda não foram marcadas como feitas: ficam no topo até a Agda marcar
-  const passou = s => D(s.inicio) <= agora;
-  const pend = todas.filter(passou), prox = todas.filter(s => !passou(s));
-  const hoje = ymd(agora), amanha = ymd(addDays(agora, 1)), dias = {};
-  prox.forEach(s => (dias[ymd(D(s.inicio))] = dias[ymd(D(s.inicio))] || []).push(s));
-  const titulo = k => k === hoje ? 'Hoje' : k === amanha ? 'Amanhã' : D(k + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
-  const item = s => {
-    const liberada = s.pago || s.pag_metodo === 'isento', online = s.modo !== 'presencial', foi = passou(s);
-    const estado = online ? (liberada ? '<span class="tag p-pago">sala liberada</span>' : '<span class="tag p-aberto">sala não liberada · aguardando pagamento</span>')
-      : `<span class="tag">presencial</span>${liberada ? '<span class="tag p-pago">pago</span>' : '<span class="tag p-aberto">aguardando pagamento</span>'}`;
-    const botoes = [foi ? `<button class="sm" data-a="feita" data-id="${s.id}">Já fiz essa</button>` : '', online && D(s.inicio).getTime() + (s.dur || 50) * 60000 > agora ? `<button class="sm${liberada ? ' vinho' : ''}" data-a="goRoom" data-id="${s.id}">Entrar na sala</button>` : ''].join('');
-    return `<div class="agi click" data-a="openSession" data-id="${s.id}"><span class="agh num">${foi && ymd(D(s.inicio)) !== hoje ? fData(s.inicio).slice(0, 5) + '<br>' : ''}${hm(D(s.inicio))}</span><span class="av agav" style="${avCor(s.patients?.nome)}">${esc(ini(s.patients?.nome_social || s.patients?.nome || ''))}</span><span class="agn"><b>${esc(s.patients?.nome_social || s.patients?.nome || '')}</b><span class="mut sm">${s.dur || 50} min · ${online ? 'online' : 'presencial'}</span></span><span class="age">${estado}</span><span class="agb">${botoes}</span></div>`;
+  // lista contínua em ordem de horário; as que já começaram e não foram marcadas como feitas aparecem primeiro (são as mais antigas)
+  const ss = await q(sb.from('sessions').select('id,inicio,dur,modo,valor,status,pago,pag_metodo,tipo,patient_id, patients(nome,nome_social)').eq('tipo', 'sessao').in('status', ['agendada', 'confirmada']).gte('inicio', desde.toISOString()).lte('inicio', ate.toISOString()).order('inicio'));
+  const linha = s => {
+    const d = D(s.inicio), liberada = s.pago || s.pag_metodo === 'isento', online = s.modo !== 'presencial', foi = d <= agora;
+    const nome = s.patients?.nome_social || s.patients?.nome || '';
+    const status = online ? (liberada ? '<span class="tag p-pago">sala liberada</span>' : '<span class="tag p-aberto">sala não liberada · aguardando pagamento</span>')
+      : (liberada ? '<span class="tag p-pago">presencial · pago</span>' : '<span class="tag p-aberto">presencial · aguardando pagamento</span>');
+    const acao = foi ? `<button class="sm" data-a="feita" data-id="${s.id}">Já fiz essa</button>` : online ? `<button class="sm${liberada ? ' vinho' : ''}" data-a="goRoom" data-id="${s.id}">Entrar na sala</button>` : '';
+    return `<tr class="click${foi ? ' passou' : ''}" data-a="openSession" data-id="${s.id}">
+      <td class="nw">${d.toLocaleDateString('pt-BR')}${foi ? '<br><span class="sm passou-t">já passou</span>' : ''}</td>
+      <td class="nw num"><b>${hm(d)}</b></td>
+      <td><div class="pess"><span class="av" style="${avCor(s.patients?.nome)}">${esc(ini(nome))}</span><span><b>${esc(nome)}</b><br><span class="sm mut">${s.dur || 50} min · ${online ? 'online' : 'presencial'}</span></span></div></td>
+      <td>${status}</td>
+      <td class="n">${acao}</td></tr>`;
   };
-  const blocoPend = pend.length ? `<h2 class="agp">Já passaram: marque quando tiver feito</h2>${pend.map(item).join('')}` : '';
-  const blocoProx = Object.keys(dias).map(k => `<h2>${titulo(k)}</h2>${dias[k].map(item).join('')}`).join('');
   return `<div class="top"><h1>Agendamentos</h1><a class="btn" href="#agenda">Ver na agenda</a></div>
-  <p class="mut" style="margin:0">Em ordem de horário: a mais próxima fica em cima. Você entra na sala quando quiser; o paciente só 15 minutos antes, e se o pagamento estiver confirmado.</p>
-  ${blocoPend || blocoProx ? `<section class="card agd">${blocoPend}${blocoProx}</section>` : '<div class="empty">Nenhuma sessão marcada nos próximos 30 dias.</div>'}`;
+  <p class="mut" style="margin:0">Em ordem de horário. Você entra na sala quando quiser; o paciente só 15 minutos antes, e se o pagamento estiver confirmado.</p>
+  ${ss.length ? `<section class="card agtab"><table class="stack"><thead><tr><th>Data</th><th>Horário</th><th>Paciente</th><th>Status</th><th class="n"></th></tr></thead><tbody>${ss.map(linha).join('')}</tbody></table></section>` : '<div class="empty">Nenhuma sessão marcada nos próximos 30 dias.</div>'}`;
 };
 ACT.feita = async el => {
   await q(sb.from('sessions').update({ status: 'realizada' }).eq('id', el.dataset.id));
