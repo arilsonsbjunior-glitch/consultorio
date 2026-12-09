@@ -137,9 +137,9 @@ ACT.openSession = async el => {
   ${s.origem === 'paciente' ? `<div class="banner" style="margin-bottom:14px">Reservada pelo paciente no portal.${s.cancelada_por === 'sem_pagamento' ? ' Cancelada automaticamente: o pagamento não foi feito no prazo.' : exigePrazo(s) ? ` Prazo para pagar: <b>${fDT(prazoDe(s))}</b>; depois disso o horário é liberado.` : ''}</div>` : ''}
   <div><span class="sm mut">Situação</span><div class="row" style="margin-top:6px">${['agendada', 'confirmada', 'realizada', 'falta', 'cancelada'].map(k => `<button type="button" class="sm ${s.status === k ? 'pri' : ''}" data-a="setStatus" data-id="${s.id}" data-k="${k}">${k}</button>`).join('')}</div></div>
   <div class="note" style="margin-top:16px"><span class="meta">Pagamento · ${brl(s.valor)}</span>${s.pago || s.pag_metodo === 'isento'
-    ? `<div class="row between"><span>${s.pago ? `Pago${s.pag_metodo ? ' via ' + esc(s.pag_metodo) : ''}${s.pago_em ? ' em ' + fData(s.pago_em) : ''}` : 'Isento de cobrança'}</span><span class="row"><button class="sm" data-a="recibo" data-id="${s.id}">Recibo</button><button class="sm" data-a="unpay" data-id="${s.id}">Desfazer</button></span></div>`
-    : `<div class="row"><select id="pm" style="max-width:190px" aria-label="Forma de pagamento"><option value="pix">Pix direto</option><option value="dinheiro">Dinheiro</option><option value="cartao">Cartão (maquininha)</option><option value="transferencia">Transferência</option><option value="isento">Isento</option></select><button class="sm" data-a="markPaid" data-id="${s.id}">Marcar como pago</button></div>
-       <div class="row" style="margin-top:10px"><button class="sm vinho" data-a="cobrar" data-id="${s.id}">Enviar pedido de pagamento</button><button class="sm" data-a="pixNew" data-ids="${s.id}">Gerar Pix (QR Code)</button><button class="sm" data-a="payLink" data-id="${s.id}">Link de cartão</button><button class="sm" data-a="payLink" data-id="${s.id}" data-mail="1">Enviar link por e-mail</button></div>`}</div>
+    ? `<div class="row between"><span>${s.pago ? `Pago${s.pag_metodo ? ' via ' + esc(s.pag_metodo) : ''}${s.pago_em ? ' em ' + fData(s.pago_em) : ''}` : 'Isento de cobrança'}</span><span class="row"><button class="sm" data-a="recibo" data-id="${s.id}">Recibo</button>${s.pago ? '' : `<button class="sm" data-a="unpay" data-id="${s.id}">Voltar a cobrar</button>`}</span></div>`
+    : `<p class="sm mut" style="margin:6px 0 0">A sessão fica paga sozinha quando o Pix cai no Mercado Pago.</p>
+       <div class="row" style="margin-top:10px"><button class="sm vinho" data-a="cobrar" data-id="${s.id}">Enviar pedido de pagamento</button><button class="sm" data-a="pixNew" data-ids="${s.id}">Gerar Pix (QR Code)</button><button class="sm" data-a="payLink" data-id="${s.id}">Link de cartão</button><button class="sm" data-a="payLink" data-id="${s.id}" data-mail="1">Enviar link por e-mail</button><button class="sm ghost" data-a="isentar" data-id="${s.id}">Sessão sem cobrança</button></div>`}</div>
   <form data-f="editSession" data-id="${s.id}" class="fg" style="margin-top:16px"><label>Data<input type="date" name="data" value="${ymd(d)}" required></label><label>Horário<input type="time" name="hora" value="${hm(d)}" required></label><label>Duração (min)<input type="number" name="dur" value="${s.dur}" min="10"></label><label>Modalidade<select name="modo">${['online', 'presencial'].map(m => `<option ${m === s.modo ? 'selected' : ''}>${m}</option>`).join('')}</select></label><label class="w">Valor (R$)<input type="number" step="0.01" min="0" name="valor" value="${s.valor}"></label>
   <div class="row end w"><button type="button" class="danger" data-a="delSession" data-id="${s.id}">Excluir</button><a class="btn" target="_blank" rel="noopener" href="${esc(waLink(s.patients?.tel, lembreteMsg(s)))}">WhatsApp</a>${isPsi() && s.modo === 'online' ? `<button type="button" data-a="goRoom" data-id="${s.id}">Entrar na sala</button>` : ''}<button class="pri">Salvar</button></div></form>`);
 };
@@ -148,11 +148,10 @@ FORM.editSession = async (d, f) => {
   closeModal(); toast('Sessão atualizada'); render(); gSync();
 };
 ACT.setStatus = async el => { await q(sb.from('sessions').update({ status: el.dataset.k }).eq('id', el.dataset.id)); toast('Situação: ' + el.dataset.k); await ACT.openSession(el); render(); gSync(); };
-ACT.markPaid = async el => {
-  const m = $('#pm').value;
-  await q(sb.from('sessions').update(m === 'isento' ? { pag_metodo: 'isento', pago: false } : { pago: true, pag_metodo: m, pago_em: new Date().toISOString() }).eq('id', el.dataset.id));
-  toast(m === 'isento' ? 'Marcada como isenta' : 'Pagamento registrado: link liberado'); await ACT.openSession(el); render();
-  if (m !== 'isento') fn('notificar', { tipo: 'pago', session_id: el.dataset.id }).catch(() => {});
+ACT.isentar = async el => {
+  if (!confirm('Marcar esta sessão como sem cobrança? O link fica liberado sem pagamento.')) return;
+  await q(sb.from('sessions').update({ pag_metodo: 'isento', pago: false }).eq('id', el.dataset.id));
+  toast('Sessão sem cobrança'); await ACT.openSession(el); render();
 };
 ACT.cobrar = async el => { el.disabled = true; try { const r = await fn('notificar', { tipo: 'agendamento', session_id: el.dataset.id }); toast(r.whatsapp ? 'Enviado no WhatsApp' + (r.enviado ? ' e por e-mail' : '') : r.enviado ? 'Enviado por e-mail' : 'Não enviado: ligue o WhatsApp ou o e-mail em Ajustes', !(r.whatsapp || r.enviado)); } finally { el.disabled = false; } };
 ACT.unpay = async el => { await q(sb.from('sessions').update({ pago: false, pag_metodo: null, pago_em: null, mp_payment_id: null }).eq('id', el.dataset.id)); await ACT.openSession(el); render(); };
