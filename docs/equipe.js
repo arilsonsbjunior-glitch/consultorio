@@ -190,7 +190,7 @@ VIEWS.pacientes = async () => {
 function plist() {
   const t = pq.toLowerCase();
   const L = PATS.filter(p => (pfil === 'todos' || p.status === pfil) && [p.nome, p.nome_social, p.email, p.tel].join(' ').toLowerCase().includes(t));
-  return L.map(p => `<a class="prow" href="#paciente-${p.id}"><span class="av">${esc(ini(p.nome_social || p.nome))}</span><span><b>${esc(p.nome_social || p.nome)}</b><small>${p.prox ? 'Próxima: ' + fDT(p.prox) : (p.status !== 'ativo' ? esc(p.status) : 'Sem sessão marcada')}</small></span><span>${p.deb ? `<span class="tag p-pendente">${brl(p.deb)} em aberto</span>` : ''}</span><span class="chev" aria-hidden="true">›</span></a>`).join('') || '<div class="empty">Nenhum paciente encontrado.</div>';
+  return L.map(p => `<a class="prow" href="#paciente-${p.id}"><span class="av" style="${avCor(p.nome)}">${esc(ini(p.nome_social || p.nome))}</span><span><b>${esc(p.nome_social || p.nome)}</b><small>${p.prox ? 'Próxima: ' + fDT(p.prox) : (p.status !== 'ativo' ? esc(p.status) : 'Sem sessão marcada')}</small></span><span>${p.deb ? `<span class="tag p-pendente">${brl(p.deb)} em aberto</span>` : ''}</span><span class="chev" aria-hidden="true">›</span></a>`).join('') || '<div class="empty">Nenhum paciente encontrado.</div>';
 }
 ACT.pfil = el => { pfil = el.dataset.v; $$('[data-a=pfil]').forEach(b => b.classList.toggle('on', b === el)); const l = $('#plist'); if (l) l.innerHTML = plist(); };
 
@@ -524,7 +524,7 @@ VIEWS.agendamentos = async () => {
     const estado = online ? (liberada ? '<span class="tag p-pago">sala liberada</span>' : '<span class="tag p-aberto">sala não liberada · aguardando pagamento</span>')
       : `<span class="tag">presencial</span>${liberada ? '<span class="tag p-pago">pago</span>' : '<span class="tag p-aberto">aguardando pagamento</span>'}`;
     const botoes = [foi ? `<button class="sm" data-a="feita" data-id="${s.id}">Já fiz essa</button>` : '', online && D(s.inicio).getTime() + (s.dur || 50) * 60000 > agora ? `<button class="sm${liberada ? ' vinho' : ''}" data-a="goRoom" data-id="${s.id}">Entrar na sala</button>` : ''].join('');
-    return `<div class="agi click" data-a="openSession" data-id="${s.id}"><span class="agh num">${foi && ymd(D(s.inicio)) !== hoje ? fData(s.inicio).slice(0, 5) + '<br>' : ''}${hm(D(s.inicio))}</span><span class="agn"><b>${esc(s.patients?.nome_social || s.patients?.nome || '')}</b><span class="mut sm">${s.dur || 50} min · ${online ? 'online' : 'presencial'}</span></span><span class="age">${estado}</span><span class="agb">${botoes}</span></div>`;
+    return `<div class="agi click" data-a="openSession" data-id="${s.id}"><span class="agh num">${foi && ymd(D(s.inicio)) !== hoje ? fData(s.inicio).slice(0, 5) + '<br>' : ''}${hm(D(s.inicio))}</span><span class="av agav" style="${avCor(s.patients?.nome)}">${esc(ini(s.patients?.nome_social || s.patients?.nome || ''))}</span><span class="agn"><b>${esc(s.patients?.nome_social || s.patients?.nome || '')}</b><span class="mut sm">${s.dur || 50} min · ${online ? 'online' : 'presencial'}</span></span><span class="age">${estado}</span><span class="agb">${botoes}</span></div>`;
   };
   const blocoPend = pend.length ? `<h2 class="agp">Já passaram: marque quando tiver feito</h2>${pend.map(item).join('')}` : '';
   const blocoProx = Object.keys(dias).map(k => `<h2>${titulo(k)}</h2>${dias[k].map(item).join('')}`).join('');

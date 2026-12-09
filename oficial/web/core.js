@@ -13,6 +13,8 @@ const $$ = s => [...document.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
 const NF = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// cor suave e fixa para cada nome (avatar)
+const avCor = n => { let h = 0; for (const c of String(n || '')) h = (h * 31 + c.charCodeAt(0)) % 9973; h = Math.round(h * 137.5) % 360; return `background:hsl(${h} 45% 93%)!important;color:hsl(${h} 35% 32%)!important`; };
 const brl = n => 'R$ ' + NF.format(+n || 0);
 const brlh = n => `<span class="nw num"><span class="cur">R$</span>${NF.format(+n || 0)}</span>`;
 const D = x => new Date(x);
