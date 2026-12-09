@@ -500,3 +500,7 @@ input,select,textarea{border-radius:var(--r2);background:#fff;font-weight:400}
 .agd h2:first-child{border-top:0}
 .agd h2::first-letter{text-transform:uppercase}
 .agd{padding:0!important;overflow:hidden}
+.agi{grid-template-columns:64px minmax(0,1fr) auto auto}
+.agb{display:flex;gap:6px;justify-content:flex-end;min-width:128px}
+.agd h2.agp{background:var(--warnL);color:#7a4a08}
+@media(max-width:760px){.agb{grid-column:2;justify-content:flex-start;min-width:0}}

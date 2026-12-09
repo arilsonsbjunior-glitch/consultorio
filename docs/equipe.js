@@ -509,18 +509,28 @@ ACT.exportAll = async () => {
 /* Agendamentos: lista simples das próximas sessões, com acesso rápido à sala.
    A psicóloga entra quando quiser; o paciente só 15 min antes e com o pagamento confirmado. */
 VIEWS.agendamentos = async () => {
-  const desde = new Date(Date.now() - 60 * 60000), ate = addDays(new Date(), 30);
-  const ss = await q(sb.from('sessions').select('id,inicio,dur,modo,valor,status,pago,pag_metodo,tipo,patient_id, patients(nome,nome_social)').eq('tipo', 'sessao').not('status', 'in', '(cancelada,remarcada)').gte('inicio', desde.toISOString()).lte('inicio', ate.toISOString()).order('inicio'));
-  const hoje = ymd(new Date()), amanha = ymd(addDays(new Date(), 1)), dias = {};
-  ss.forEach(s => (dias[ymd(D(s.inicio))] = dias[ymd(D(s.inicio))] || []).push(s));
+  const agora = new Date(), desde = addDays(agora, -30), ate = addDays(agora, 30);
+  const todas = await q(sb.from('sessions').select('id,inicio,dur,modo,valor,status,pago,pag_metodo,tipo,patient_id, patients(nome,nome_social)').eq('tipo', 'sessao').in('status', ['agendada', 'confirmada']).gte('inicio', desde.toISOString()).lte('inicio', ate.toISOString()).order('inicio'));
+  // já começaram e ainda não foram marcadas como feitas: ficam no topo até a Agda marcar
+  const passou = s => D(s.inicio) <= agora;
+  const pend = todas.filter(passou), prox = todas.filter(s => !passou(s));
+  const hoje = ymd(agora), amanha = ymd(addDays(agora, 1)), dias = {};
+  prox.forEach(s => (dias[ymd(D(s.inicio))] = dias[ymd(D(s.inicio))] || []).push(s));
   const titulo = k => k === hoje ? 'Hoje' : k === amanha ? 'Amanhã' : D(k + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
   const item = s => {
-    const liberada = s.pago || s.pag_metodo === 'isento', online = s.modo !== 'presencial';
+    const liberada = s.pago || s.pag_metodo === 'isento', online = s.modo !== 'presencial', foi = passou(s);
     const estado = online ? (liberada ? '<span class="tag p-pago">sala liberada</span>' : '<span class="tag p-aberto">sala não liberada · aguardando pagamento</span>')
       : `<span class="tag">presencial</span>${liberada ? '<span class="tag p-pago">pago</span>' : '<span class="tag p-aberto">aguardando pagamento</span>'}`;
-    return `<div class="agi click" data-a="openSession" data-id="${s.id}"><span class="agh num">${hm(D(s.inicio))}</span><span class="agn"><b>${esc(s.patients?.nome_social || s.patients?.nome || '')}</b><span class="mut sm">${s.dur || 50} min · ${online ? 'online' : 'presencial'}</span></span><span class="age">${estado}</span>${online ? `<button class="sm${liberada ? ' vinho' : ''}" data-a="goRoom" data-id="${s.id}">Entrar na sala</button>` : '<span class="agsp"></span>'}</div>`;
+    const botoes = [foi ? `<button class="sm" data-a="feita" data-id="${s.id}">Já fiz essa</button>` : '', online && D(s.inicio).getTime() + (s.dur || 50) * 60000 > agora ? `<button class="sm${liberada ? ' vinho' : ''}" data-a="goRoom" data-id="${s.id}">Entrar na sala</button>` : ''].join('');
+    return `<div class="agi click" data-a="openSession" data-id="${s.id}"><span class="agh num">${foi && ymd(D(s.inicio)) !== hoje ? fData(s.inicio).slice(0, 5) + '<br>' : ''}${hm(D(s.inicio))}</span><span class="agn"><b>${esc(s.patients?.nome_social || s.patients?.nome || '')}</b><span class="mut sm">${s.dur || 50} min · ${online ? 'online' : 'presencial'}</span></span><span class="age">${estado}</span><span class="agb">${botoes}</span></div>`;
   };
+  const blocoPend = pend.length ? `<h2 class="agp">Já passaram: marque quando tiver feito</h2>${pend.map(item).join('')}` : '';
+  const blocoProx = Object.keys(dias).map(k => `<h2>${titulo(k)}</h2>${dias[k].map(item).join('')}`).join('');
   return `<div class="top"><h1>Agendamentos</h1><a class="btn" href="#agenda">Ver na agenda</a></div>
-  <p class="mut" style="margin:0">Você entra na sala quando quiser. O paciente só consegue entrar 15 minutos antes, e se o pagamento estiver confirmado.</p>
-  ${Object.keys(dias).length ? `<section class="card agd">${Object.keys(dias).map(k => `<h2>${titulo(k)}</h2>${dias[k].map(item).join('')}`).join('')}</section>` : '<div class="empty">Nenhuma sessão marcada nos próximos 30 dias.</div>'}`;
+  <p class="mut" style="margin:0">Em ordem de horário: a mais próxima fica em cima. Você entra na sala quando quiser; o paciente só 15 minutos antes, e se o pagamento estiver confirmado.</p>
+  ${blocoPend || blocoProx ? `<section class="card agd">${blocoPend}${blocoProx}</section>` : '<div class="empty">Nenhuma sessão marcada nos próximos 30 dias.</div>'}`;
+};
+ACT.feita = async el => {
+  await q(sb.from('sessions').update({ status: 'realizada' }).eq('id', el.dataset.id));
+  toast('Sessão marcada como feita'); render(); gSync();
 };
