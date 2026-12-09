@@ -70,7 +70,7 @@ function telaMensalidade() {
    <h1>Mensalidade em aberto</h1>
    <p class="mut" style="margin:0 0 16px">${psi ? `Seu acesso está pausado porque a mensalidade de ${brl(ASS.valor || 19.9)} venceu em ${fData(ASS.pago_ate + 'T12:00')}. Seus pacientes, agenda e prontuários estão guardados em segurança. Ative o pagamento automático e o acesso volta assim que o Mercado Pago confirmar.` : 'O acesso deste consultório está pausado por falta de pagamento da mensalidade. Fale com a psicóloga responsável.'}</p>
    ${psi ? '<button class="pri" data-a="assinar" style="width:100%">Pagar com cartão e reativar</button>' : ''}
-   <p class="sm mut" style="margin:14px 0 0">Dúvidas: <a href="mailto:arilson.sbjunior@gmail.com">arilson.sbjunior@gmail.com</a> · <a href="#" data-a="logout">Sair</a></p>`);
+   <p class="sm mut" style="margin:14px 0 0">Dúvidas: veja o contato nos <a href="termos.html" target="_blank" rel="noopener">Termos de Uso</a> · <a href="#" data-a="logout">Sair</a></p>`);
 }
 try { LOGIN_TIPO = localStorage.getItem('login-tipo'); } catch (_) { /* */ }
 const ICO_PRO = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M12 11v5M9.5 13.5h5"/></svg>';
@@ -144,7 +144,7 @@ function telaTermos() {
     <button class="pri">Aceitar e continuar</button></form>
    <p class="sm mut" style="margin:14px 0 0"><a href="#" data-a="logout">Sair</a></p>`);
 }
-FORM.aceite = async () => { await q(sb.rpc('aceitar_termos')); ME.termos_versao = TERMOS_V; shell(); await render(); tempoReal(); };
+FORM.aceite = async () => { await q(sb.rpc('aceitar_termos')); ME.termos_versao = TERMOS_V; shell(); await render(); tempoReal(); if (ME.role === 'psicologo' && !guiaVisto()) setTimeout(() => guia(0), 600); };
 ACT.loginTipo = el => { LOGIN_TIPO = el.dataset.t || null; try { LOGIN_TIPO ? localStorage.setItem('login-tipo', LOGIN_TIPO) : localStorage.removeItem('login-tipo'); } catch (_) { /* */ } showLogin(); };
 FORM.login = async (d, f) => {
   const email = d.email.trim().toLowerCase();
@@ -167,6 +167,7 @@ function shell() {
    <div class="sbrand"><b>${esc(nm)}</b><small>${ME.role === 'paciente' ? 'Portal do paciente' : 'Gestão clínica'}</small><button class="sm ghost menub" data-a="menu" aria-label="Abrir menu" aria-expanded="false">☰</button></div>
    <nav class="nav" aria-label="Principal">${nav.map(item).join('')}</nav>
    <div class="sfoot"><button class="instalar sm ghost" data-a="install" hidden>Instalar app</button>
+    ${ME.role === 'psicologo' ? `<nav class="nav navf" aria-label="Conta"><a href="#ajustes" data-k="ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON.ajustes}</svg><span>Ajustes</span></a><a href="#" data-a="guia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 17h.01"/></svg><span>Guia do app</span></a></nav>` : ''}
     <div class="who">${ME.foto ? `<img class="wfoto" src="${esc(ME.foto)}" alt="">` : ''}<b>${esc(String(quem))}</b><span class="mut">${esc(papel)}</span></div><button class="sm" data-a="logout">Sair</button></div>
   </aside><main class="main" id="main"></main></div>`;
   $$('.nav a, .sfoot button').forEach(a => a.addEventListener('click', () => { $('#side').classList.remove('aberto'); }));
@@ -174,6 +175,44 @@ function shell() {
   if (ME.role === 'paciente' && ME.cor && typeof aplicaCor === 'function') aplicaCor(ME.cor);
   syncInstall();
 }
+/* ---------- Guia de primeiros passos (psicóloga) ---------- */
+const GUIA = [
+  { k: null, ico: '👋', t: 'Boas-vindas ao Paz na Psicologia', d: 'Em um minuto você conhece o essencial do app. Pode pular quando quiser e rever depois em <b>Guia do app</b>, no menu.', l: [] },
+  { k: 'agenda', ico: '📅', t: 'Agenda', d: 'Sua semana inteira em um lugar, no estilo do Google Agenda.', l: ['<b>+ Nova sessão</b> marca um atendimento; <b>Bloquear</b> fecha horários seus', 'Cores: <span class="gd v">verde</span> pago · <span class="gd a">amarelo</span> marcado sem pagamento · <span class="gd r">vermelho</span> bloqueado', 'Clique em qualquer sessão para remarcar, cobrar ou confirmar o pagamento'] },
+  { k: 'pacientes', ico: '🧑', t: 'Pacientes', d: 'Cadastre cada paciente uma vez. Ele recebe um convite por e-mail para o portal dele.', l: ['Dentro do paciente: sessões, <b>prontuário</b>, pedidos, anamnese e documentos', 'Em <b>Pedidos</b> você envia a ficha inicial e questionários, e vê as respostas', 'Prontuário e respostas só você vê. Nem a secretária, nem a plataforma'] },
+  { k: 'agendamentos', ico: '🎥', t: 'Agendamentos e sala online', d: 'A lista em ordem das suas sessões, com o link da sala de cada uma.', l: ['Você entra na sala quando quiser', 'O paciente só entra <b>15 minutos antes</b> e com a sessão <b>paga</b>', 'Sessão passada sem marcação? Use <b>Já fiz essa</b>'] },
+  { k: 'financeiro', ico: '💰', t: 'Financeiro', d: 'Quem pagou, quem está devendo e quanto você recebeu, por mês e por ano.', l: ['Abra um paciente para ver o histórico de pagamentos dele', 'Recebeu por Pix direto? Confirme o recebimento na sessão e a sala é liberada'] },
+  { k: 'ajustes', ico: '⚙️', t: 'Ajustes: deixe tudo automático', d: 'Três coisas que valem a pena fazer hoje:', l: ['<b>Mercado Pago:</b> o paciente paga por Pix ou cartão no app e o dinheiro cai direto na <b>sua</b> conta', '<b>Google:</b> cada sessão online ganha a própria sala do Google Meet', '<b>Sua mensalidade:</b> ative o pagamento no cartão para não ter interrupção depois dos 30 dias grátis'] },
+  { k: null, ico: '✅', t: 'Tudo pronto!', d: 'Comece pelo mais importante: cadastre o seu primeiro paciente.', l: [], fim: true },
+];
+const guiaChave = () => 'guia-visto-' + (ME?.id || '');
+function guiaVisto() { try { return localStorage.getItem(guiaChave()) === '1'; } catch (_) { return true; } }
+function guiaFechar() {
+  try { localStorage.setItem(guiaChave(), '1'); } catch (_) { /* */ }
+  $('#guiaOv')?.remove(); $$('.guia-alvo').forEach(e => e.classList.remove('guia-alvo')); document.body.classList.remove('guia-on');
+}
+function guia(i) {
+  const g = GUIA[i]; if (!g) return guiaFechar();
+  if (g.k && location.hash !== '#' + g.k) location.hash = '#' + g.k;
+  $$('.guia-alvo').forEach(e => e.classList.remove('guia-alvo'));
+  if (g.k) $(`.side .nav a[data-k="${g.k}"]`)?.classList.add('guia-alvo');
+  document.body.classList.add('guia-on');
+  let ov = $('#guiaOv');
+  if (!ov) { ov = document.createElement('div'); ov.id = 'guiaOv'; ov.className = 'guia-ov'; document.body.appendChild(ov); }
+  ov.innerHTML = `<div class="guia-card" role="dialog" aria-modal="true" aria-labelledby="guiaT">
+    <div class="guia-top"><span class="guia-ico" aria-hidden="true">${g.ico}</span>${i > 0 && !g.fim ? `<span class="guia-n">${i} de ${GUIA.length - 2}</span>` : ''}</div>
+    <h2 id="guiaT">${g.t}</h2><p>${g.d}</p>
+    ${g.l.length ? `<ul>${g.l.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
+    <div class="guia-dots" aria-hidden="true">${GUIA.map((_, j) => `<i class="${j === i ? 'on' : j < i ? 'ok' : ''}"></i>`).join('')}</div>
+    <div class="guia-bt">${g.fim ? `<button class="ghost sm" data-a="guiaPular">Fechar</button><button class="pri" data-a="guiaFim">Cadastrar primeiro paciente</button>`
+      : `<button class="ghost sm" data-a="guiaPular">${i === 0 ? 'Pular, quero ver sozinha' : 'Pular guia'}</button><span class="row" style="gap:8px;flex-wrap:nowrap">${i > 0 ? `<button class="sm" data-a="guiaIr" data-v="${i - 1}">Voltar</button>` : ''}<button class="pri" data-a="guiaIr" data-v="${i + 1}">${i === 0 ? 'Começar' : 'Próximo'}</button></span>`}</div></div>`;
+  ov.querySelector('.guia-bt .pri')?.focus();
+}
+ACT.guia = () => guia(0);
+ACT.guiaIr = el => guia(+el.dataset.v);
+ACT.guiaPular = () => guiaFechar();
+ACT.guiaFim = () => { guiaFechar(); location.hash = '#pacientes'; };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#guiaOv')) guiaFechar(); });
 /* ---------- app instalável ---------- */
 let INSTALL = null;
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -290,6 +329,7 @@ async function boot() {
       if (ASS.assinatura !== 'ativa' && (diasMensalidade() ?? 0) < -5) { telaMensalidade(); return; }
     }
     shell(); await render();
+    if (ME.role === 'psicologo' && !guiaVisto()) setTimeout(() => guia(0), 600);
     tempoReal();
   } catch (e) { console.error(e); showLogin(e.message); }
   finally { booting = false; }
