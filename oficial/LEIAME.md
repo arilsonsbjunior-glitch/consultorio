@@ -204,3 +204,11 @@ Para publicar nas lojas depois, o caminho mais simples é o site **pwabuilder.co
 ## Observação sobre o plano grátis do Supabase
 
 Projetos grátis que ficam uma semana sem uso podem ser pausados, e aí é só reativar no painel. Com pacientes em atendimento isso raramente acontece. Para uso profissional contínuo, o plano Pro (cerca de US$ 25/mês) evita pausas e inclui backups diários automáticos.
+
+## Situação atual (projeto da Agda)
+
+- Projeto Supabase: `paz-na-psicologia` (São Paulo), na conta paznapsicologia@gmail.com.
+- Site oficial: https://app.paznapsicologia.com.br (pasta `docs/` do repositório `consultorio`).
+- Funções publicadas: pix, sala, ics, notificar, lembretes. Faltam `pagamento`, `mp-webhook` e `google` (entram junto com Mercado Pago e Google Meet).
+- Lembretes: rodam a cada 15 minutos pelo `pg_cron`. A chave fica na tabela protegida `cron_key` (não precisa do segredo CRON_SECRET).
+- Ainda falta: Resend (e-mails para pacientes), Mercado Pago (confirmação automática do Pix) e Google Meet.
