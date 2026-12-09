@@ -212,3 +212,13 @@ Projetos grátis que ficam uma semana sem uso podem ser pausados, e aí é só r
 - Funções publicadas: pix, sala, ics, notificar, lembretes. Faltam `pagamento`, `mp-webhook` e `google` (entram junto com Mercado Pago e Google Meet).
 - Lembretes: rodam a cada 15 minutos pelo `pg_cron`. A chave fica na tabela protegida `cron_key` (não precisa do segredo CRON_SECRET).
 - Ainda falta: Resend (e-mails para pacientes), Mercado Pago (confirmação automática do Pix) e Google Meet.
+
+## Atualização de 09/12/2026
+- App oficial publicado com a versão nova (menu lateral, Agendamentos, área do paciente mínima, pedidos em cartões, perfil com foto e cor).
+- Banco: aplicado o bloco "Perfil do paciente" (colunas foto/cor e função set_my_profile).
+- Funções no Supabase (todas com "Verify JWT with legacy secret" desligado): pagamento, mp-webhook, google, wa-webhook, notificar, lembretes, sala, pix, ics.
+  As versões instaladas de mp-webhook, google, notificar, lembretes e sala são enxutas (só os trechos que cada uma usa) e
+  podem diferir levemente do build/ desta pasta; o comportamento é o mesmo. Paciente nunca recebe convite do Google;
+  o link da sala sai só pelo app, 15 min antes e com pagamento confirmado. Sem Google conectado, a sala usa Jitsi (paz-<uuid>).
+- Auth: Site URL https://app.paznapsicologia.com.br e redirect https://app.paznapsicologia.com.br/**.
+- Banco do app oficial está vazio (0 pacientes, 0 sessões, 0 perfis).
