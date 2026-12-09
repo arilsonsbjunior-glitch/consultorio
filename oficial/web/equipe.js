@@ -240,10 +240,10 @@ const TPL = {
 VIEWS.paciente = async id => {
   const p = await q(sb.from('patients').select('*').eq('id', id).single());
   // Ordem pensada no dia a dia: primeiro as sessões, depois o prontuário, por último o cadastro.
-  const tabs = [['sessoes', 'Sessões']].concat(isPsi() ? [['evolucao', 'Prontuário'], ['anamnese', 'Anamnese'], ['humor', 'Diário'], ['escalas', 'Escalas'], ['documentos', 'Documentos']] : [], [['cadastro', 'Cadastro']]);
+  const tabs = [['sessoes', 'Sessões']].concat(isPsi() ? [['evolucao', 'Prontuário'], ['pedidos', 'Pedidos'], ['anamnese', 'Anamnese'], ['documentos', 'Documentos']] : [], [['cadastro', 'Cadastro']]);
   if (!tabs.some(t => t[0] === ptab)) ptab = 'sessoes';
   if (!['sessoes', 'cadastro'].includes(ptab)) sb.rpc('log_access', { pid: id, acao: 'abriu ' + ptab }).then(() => {});
-  const T = { sessoes: tabSessoes, cadastro: tabCadastro, anamnese: tabAnam, evolucao: tabEvo, humor: tabHumor, escalas: tabEsc, documentos: tabDocs };
+  const T = { sessoes: tabSessoes, cadastro: tabCadastro, pedidos: tabPedidos, anamnese: tabAnam, evolucao: tabEvo, humor: tabHumor, escalas: tabEsc, documentos: tabDocs };
   const body = await T[ptab](p);
   const sit = p.status === 'ativo' ? '<span class="tag p-pago">ativo</span>' : `<span class="tag">${esc(p.status || '')}</span>`;
   return `<a class="voltar" href="#pacientes">← Pacientes</a>
@@ -543,3 +543,23 @@ ACT.feita = async el => {
   await q(sb.from('sessions').update({ status: 'realizada' }).eq('id', el.dataset.id));
   toast('Sessão marcada como feita'); render(); gSync();
 };
+
+/* Pedidos: o que a psicóloga mandou o paciente preencher e o que ele já respondeu */
+async function tabPedidos(p) {
+  const [an, sc] = await Promise.all([q(sb.from('anamnese').select('*').eq('patient_id', p.id).maybeSingle()), q(sb.from('scales').select('*').eq('patient_id', p.id).order('solicitada_em', { ascending: false }))]);
+  const cards = [];
+  if (an && an.status !== 'rascunho') cards.push({ t: 'Ficha inicial (anamnese)', em: an.updated_at, ok: ['respondida', 'revisada'].includes(an.status), novo: an.status === 'respondida', a: `data-a="verAnam" data-id="${p.id}"` });
+  sc.filter(s => !(s.status === 'respondida' && s.solicitada_em === s.respondida_em)).forEach(s => cards.push({ t: SCALES[s.tipo] ? SCALES[s.tipo].nome : (s.titulo || 'Questionário'), em: s.status === 'respondida' ? s.respondida_em : s.solicitada_em, ok: s.status === 'respondida', a: s.status === 'respondida' ? `data-a="viewScale" data-id="${s.id}"` : '' }));
+  return `<div class="row" style="margin-bottom:18px"><span class="mut sm" style="margin-right:4px">Enviar para o paciente:</span>${!an || an.status === 'rascunho' ? `<button class="sm vinho" data-a="askAnam" data-id="${p.id}">Ficha de anamnese</button>` : ''}<button class="sm" data-a="sendScale" data-t="phq9" data-id="${p.id}">PHQ-9</button><button class="sm" data-a="sendScale" data-t="gad7" data-id="${p.id}">GAD-7</button><button class="sm" data-a="customScale" data-id="${p.id}">Questionário próprio</button></div>
+  ${cards.length ? `<div class="cards">${cards.map(c => `<button class="pcard${c.ok ? ' ok' : ''}" ${c.a}><span class="pci">${c.ok ? '✓' : '…'}</span><b>${esc(c.t)}</b><span class="sm mut">${c.ok ? 'Respondido em ' : 'Enviado em '}${c.em ? fData(c.em) : "recentemente"}</span>${c.ok ? `<span class="tag p-pago">${c.novo ? 'nova resposta · ver' : 'ver respostas'}</span>` : '<span class="tag p-aberto">aguardando o paciente</span>'}</button>`).join('')}</div>`
+    : '<div class="empty">Nada enviado ainda. Use os botões acima para mandar a ficha de anamnese ou um questionário. O paciente recebe um aviso e responde pelo app.</div>'}`;
+}
+ACT.verAnam = async el => {
+  const a = await q(sb.from('anamnese').select('*').eq('patient_id', el.dataset.id).maybeSingle());
+  if (!a || a.status === 'solicitada') { toast('O paciente ainda não respondeu'); return; }
+  if (a.status === 'respondida') await q(sb.from('anamnese').update({ status: 'revisada' }).eq('patient_id', el.dataset.id));
+  openModal(`<h2>Ficha inicial (anamnese)</h2><p class="sm mut">Respondida pelo paciente.</p><dl class="dl">${ANAM.filter(x => x[0] !== 'obs').map(([k, l]) => `<dt>${l}</dt><dd>${esc(a.dados?.[k] || '—')}</dd>`).join('')}</dl>
+  <div class="row end"><button data-a="irAnam">Abrir para editar</button><button class="pri" data-a="close">Fechar</button></div>`);
+  if (a.status === 'respondida') render();
+};
+ACT.irAnam = () => { closeModal(); ptab = 'anamnese'; render(); };
