@@ -328,7 +328,7 @@ async function tabEsc(p) {
   <p class="sm mut" style="margin-top:12px">PHQ-9 e GAD-7 são instrumentos de rastreio de uso livre; a interpretação clínica é sua.</p>`;
 }
 ACT.sendScale = async el => {
-  await q(sb.from('scales').insert({ patient_id: el.dataset.id, tipo: el.dataset.t, titulo: SCALES[el.dataset.t].curto }));
+  await q(sb.from('scales').insert({ patient_id: el.dataset.id, tipo: el.dataset.t, titulo: SCALES[el.dataset.t].curto, status: 'pendente', solicitada_em: new Date().toISOString() }));
   const r = await fn('notificar', { tipo: 'escala', patient_id: el.dataset.id }).catch(() => ({}));
   toast(r.enviado ? 'Enviado por e-mail e disponível no portal' : 'Disponível no portal do paciente'); render();
 };
@@ -336,7 +336,7 @@ ACT.customScale = el => openModal(`<h2>Questionário próprio</h2><form data-f="
 FORM.customScale = async (d, f) => {
   const ps = d.perguntas.split('\n').map(s => s.trim()).filter(Boolean);
   if (!ps.length) throw new Error('Escreva pelo menos uma pergunta');
-  await q(sb.from('scales').insert({ patient_id: f.dataset.id, tipo: 'custom', titulo: d.titulo, perguntas: ps }));
+  await q(sb.from('scales').insert({ patient_id: f.dataset.id, tipo: 'custom', titulo: d.titulo, perguntas: ps, status: 'pendente', solicitada_em: new Date().toISOString() }));
   await fn('notificar', { tipo: 'escala', patient_id: f.dataset.id }).catch(() => ({}));
   closeModal(); toast('Questionário enviado'); render();
 };
@@ -573,5 +573,5 @@ ACT.cancelAnam = el => confirmBox('Cancelar o envio da ficha de anamnese? Ela so
   await q(sb.from('anamnese').update({ status: 'rascunho' }).eq('patient_id', el.dataset.id).eq('status', 'solicitada')); toast('Envio cancelado: o paciente não vê mais este pedido.'); render();
 }, 'Sim, cancelar envio');
 ACT.cancelEsc = el => confirmBox('Cancelar o envio deste questionário? Ele some do app do paciente.', async () => {
-  await q(sb.from('scales').delete().eq('id', el.dataset.id).eq('status', 'pendente')); toast('Envio cancelado: o paciente não vê mais este pedido.'); render();
+  await q(sb.from('scales').delete().eq('id', el.dataset.id).neq('status', 'respondida')); toast('Envio cancelado: o paciente não vê mais este pedido.'); render();
 }, 'Sim, cancelar envio');
