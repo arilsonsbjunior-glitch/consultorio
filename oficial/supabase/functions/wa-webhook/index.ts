@@ -76,6 +76,10 @@ async function sendEmail(to: string | null | undefined, subject: string, html: s
 //  pagamento_confirmado {{1}} nome, {{2}} data/hora                                  + botão de link "Abrir app"
 //  lembrete_sessao      {{1}} nome, {{2}} psicóloga, {{3}} data/hora                 + botões rápidos "Confirmar" e "Cancelar"
 //  lembrete_pagamento   {{1}} nome, {{2}} data/hora, {{3}} prazo                     + botão de link "Pagar agora"
+//  boas_vindas          {{1}} nome, {{2}} psicóloga                                  + botão de link "Abrir o app"
+//    Texto sugerido: "Olá, {{1}}! Seja bem-vindo(a). {{2}} cadastrou você no app do consultório, onde você
+//    agenda suas sessões, faz o pagamento e entra na sala online. Para entrar, toque no botão abaixo e use
+//    o seu e-mail; você recebe um link de acesso, sem senha."
 const waNum = (t: unknown) => { let d = String(t ?? "").replace(/\D/g, ""); if (!d) return ""; if (d.length <= 11) d = "55" + d; return d; };
 const waLigado = () => !!(env("WA_TOKEN") && env("WA_PHONE_ID"));
 async function waEnviar(corpo: Any): Promise<[boolean, string]> {

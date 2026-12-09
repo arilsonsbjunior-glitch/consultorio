@@ -222,7 +222,9 @@ ACT.invite = async el => {
   if (!email) { toast('Cadastre o e-mail do paciente primeiro', true); return; }
   const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: appBase(), shouldCreateUser: true } });
   if (error) throw new Error(traduz(error.message));
-  toast('Convite de acesso enviado para ' + email);
+  let wa = false;
+  if (el.dataset.pid) { try { wa = (await fn('notificar', { tipo: 'boas_vindas', patient_id: el.dataset.pid })).whatsapp; } catch (_) { /* WhatsApp ainda não ligado */ } }
+  toast('Convite enviado para ' + email + (wa ? ' e boas-vindas no WhatsApp' : ''));
 };
 
 /* ---------------- FICHA DO PACIENTE ---------------- */
@@ -266,7 +268,7 @@ async function tabSessoes(p) {
 async function tabCadastro(p) {
   const F = [['Nome', p.nome], ['Nome social', p.nome_social], ['Telefone', p.tel], ['E-mail', p.email], ['CPF', p.cpf], ['Nascimento', p.nasc ? fYmd(p.nasc) : ''], ['Endereço', p.endereco], ['Emergência', p.emerg], ['Responsável', p.responsavel], ['Valor da sessão', p.valor != null ? brl(p.valor) : ''], ['Modalidade', p.modo], ['Convênio', p.convenio], ...(isPsi() ? [['Abordagem', p.abordagem], ['Complexidade', cxLabel(p.complexidade)]] : []), ['Situação', p.status], ['Acesso ao app', p.user_id ? 'já entrou no app' : 'ainda não entrou'], ['Observações', p.obs_admin]];
   return `<dl class="dl">${F.filter(x => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-  <div class="row" style="margin-top:18px"><button data-a="editPatient" data-id="${p.id}">Editar cadastro</button><button data-a="invite" data-email="${esc(p.email || '')}">${p.user_id ? 'Reenviar acesso ao app' : 'Convidar para o app'}</button></div>`;
+  <div class="row" style="margin-top:18px"><button data-a="editPatient" data-id="${p.id}">Editar cadastro</button><button data-a="invite" data-pid="${p.id}" data-email="${esc(p.email || '')}">${p.user_id ? 'Reenviar acesso ao app' : 'Convidar para o app'}</button></div>`;
 }
 ACT.payLinkMany = async el => { el.disabled = true; try { const r = await fn('pagamento', { session_ids: el.dataset.ids.split(','), enviar_email: true }); toast(r.enviado ? 'Cobrança enviada por e-mail' : 'Link gerado; o e-mail não foi enviado', !r.enviado); if (!r.enviado) copy(r.url); } finally { el.disabled = false; } };
 

@@ -179,6 +179,10 @@ async function sincronizarGoogle(): Promise<Any> {
 //  pagamento_confirmado {{1}} nome, {{2}} data/hora                                  + botão de link "Abrir app"
 //  lembrete_sessao      {{1}} nome, {{2}} psicóloga, {{3}} data/hora                 + botões rápidos "Confirmar" e "Cancelar"
 //  lembrete_pagamento   {{1}} nome, {{2}} data/hora, {{3}} prazo                     + botão de link "Pagar agora"
+//  boas_vindas          {{1}} nome, {{2}} psicóloga                                  + botão de link "Abrir o app"
+//    Texto sugerido: "Olá, {{1}}! Seja bem-vindo(a). {{2}} cadastrou você no app do consultório, onde você
+//    agenda suas sessões, faz o pagamento e entra na sala online. Para entrar, toque no botão abaixo e use
+//    o seu e-mail; você recebe um link de acesso, sem senha."
 const waNum = (t: unknown) => { let d = String(t ?? "").replace(/\D/g, ""); if (!d) return ""; if (d.length <= 11) d = "55" + d; return d; };
 const waLigado = () => !!(env("WA_TOKEN") && env("WA_PHONE_ID"));
 async function waEnviar(corpo: Any): Promise<[boolean, string]> {
@@ -262,6 +266,13 @@ handler(async (req) => {
     return json({ enviado: okm, whatsapp: wa });
   }
   if (!["psicologo", "secretaria"].includes(me.role)) return json({ erro: "Sem permissão" }, 403);
+  if (tipo === "boas_vindas") {
+    // mandado junto com o convite de acesso (que vai por e-mail): uma mensagem de boas-vindas no WhatsApp
+    const { data: p } = await admin.from("patients").select("id,nome,tel").eq("id", patient_id).maybeSingle();
+    if (!p) return json({ erro: "Paciente não encontrado" }, 404);
+    const wa = st.whatsapp_ativo !== false ? await waModelo(p.tel, "boas_vindas", [primeiro(p.nome), nomePsi(st)], { paciente: p.id }) : false;
+    return json({ whatsapp: wa });
+  }
   if (tipo === "status") {
     return json({
       resend: !!env("RESEND_API_KEY"), mercadopago: !!env("MP_ACCESS_TOKEN"), webhook: !!env("MP_WEBHOOK_SECRET"),

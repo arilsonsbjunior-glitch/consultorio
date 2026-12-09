@@ -53,6 +53,13 @@ handler(async (req) => {
     return json({ enviado: okm, whatsapp: wa });
   }
   if (!["psicologo", "secretaria"].includes(me.role)) return json({ erro: "Sem permissão" }, 403);
+  if (tipo === "boas_vindas") {
+    // mandado junto com o convite de acesso (que vai por e-mail): uma mensagem de boas-vindas no WhatsApp
+    const { data: p } = await admin.from("patients").select("id,nome,tel").eq("id", patient_id).maybeSingle();
+    if (!p) return json({ erro: "Paciente não encontrado" }, 404);
+    const wa = st.whatsapp_ativo !== false ? await waModelo(p.tel, "boas_vindas", [primeiro(p.nome), nomePsi(st)], { paciente: p.id }) : false;
+    return json({ whatsapp: wa });
+  }
   if (tipo === "status") {
     return json({
       resend: !!env("RESEND_API_KEY"), mercadopago: !!env("MP_ACCESS_TOKEN"), webhook: !!env("MP_WEBHOOK_SECRET"),
