@@ -247,3 +247,11 @@ Projetos grátis que ficam uma semana sem uso podem ser pausados, e aí é só r
 - Resend (e-mails), Google OAuth (Meet de cada psicóloga), WhatsApp Business.
 - Cobrança automática dos R$ 19,90 (Mercado Pago na conta do dono) quando o CNPJ estiver pronto.
 - Revisão dos termos por um advogado e do enquadramento fiscal por um contador.
+
+## Mensalidade automática (09/12/2026, noite)
+- Conta Mercado Pago da plataforma: aplicação "Paz na Psicologia" (Assinaturas), credenciais de produção ativas.
+- Segredo no Supabase: `MP_PLATAFORMA_TOKEN` (Access Token da plataforma). Não confundir com o Mercado Pago de cada psicóloga.
+- Função `assinatura` (JWT desligado): cria a assinatura mensal (preapproval) começando no fim do período grátis, cancela e recebe os avisos.
+- Webhook (modo produção, evento "Planos e assinaturas"): https://tjdcaszwgmflmmaiedaj.supabase.co/functions/v1/assinatura
+- Cada cobrança aprovada estende `pago_ate` em 1 mês e entra em `mensalidades` (forma mercadopago). Os avisos são conferidos direto na API do Mercado Pago.
+- Acesso da psicóloga (e da equipe) fica pausado com mais de 5 dias de atraso; pacientes e dados ficam guardados.
