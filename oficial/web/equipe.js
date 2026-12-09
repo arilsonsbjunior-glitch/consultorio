@@ -570,8 +570,8 @@ ACT.verAnam = async el => {
 ACT.irAnam = () => { closeModal(); ptab = 'anamnese'; render(); };
 
 ACT.cancelAnam = el => confirmBox('Cancelar o envio da ficha de anamnese? Ela some do app do paciente. O que já estiver escrito fica guardado.', async () => {
-  await q(sb.from('anamnese').update({ status: 'rascunho' }).eq('patient_id', el.dataset.id).eq('status', 'solicitada')); toast('Envio cancelado'); render();
-}, 'Cancelar envio');
+  await q(sb.from('anamnese').update({ status: 'rascunho' }).eq('patient_id', el.dataset.id).eq('status', 'solicitada')); toast('Envio cancelado: o paciente não vê mais este pedido.'); render();
+}, 'Sim, cancelar envio');
 ACT.cancelEsc = el => confirmBox('Cancelar o envio deste questionário? Ele some do app do paciente.', async () => {
-  await q(sb.from('scales').delete().eq('id', el.dataset.id).eq('status', 'pendente')); toast('Envio cancelado'); render();
-}, 'Cancelar envio');
+  await q(sb.from('scales').delete().eq('id', el.dataset.id).eq('status', 'pendente')); toast('Envio cancelado: o paciente não vê mais este pedido.'); render();
+}, 'Sim, cancelar envio');
