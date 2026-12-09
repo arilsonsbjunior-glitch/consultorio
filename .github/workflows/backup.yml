@@ -14,13 +14,21 @@ jobs:
     steps:
       - name: Conferir segredos
         env:
-          DB: ${{ secrets.SUPABASE_DB_URL }}
+          DBURL: ${{ secrets.SUPABASE_DB_URL }}
+          DBPW: ${{ secrets.SUPABASE_DB_SENHA }}
           PW: ${{ secrets.BACKUP_SENHA }}
         run: |
-          if [ -z "$DB" ] || [ -z "$PW" ]; then echo "Faltam os segredos SUPABASE_DB_URL e/ou BACKUP_SENHA"; exit 1; fi
+          if [ -z "$PW" ]; then echo "Falta o segredo BACKUP_SENHA"; exit 1; fi
+          if [ -n "$DBPW" ]; then
+            # Só a senha do banco: o endereço é montado aqui, com os símbolos já tratados.
+            DB=$(python3 -c 'import os,urllib.parse as u;print("postgresql://postgres.tjdcaszwgmflmmaiedaj:"+u.quote(os.environ["DBPW"].strip(),safe="")+"@aws-1-sa-east-1.pooler.supabase.com:5432/postgres")')
+          else
+            DB=$(echo "$DBURL" | tr -d '[:space:]')
+          fi
+          if [ -z "$DB" ]; then echo "Falta o segredo SUPABASE_DB_SENHA"; exit 1; fi
+          echo "::add-mask::$DB"
+          echo "DB=$DB" >> "$GITHUB_ENV"
       - name: Copiar o banco (pg_dump)
-        env:
-          DB: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           mkdir -p out
           docker run --rm --network host -e DB -v "$PWD/out:/out" postgres:17 \
