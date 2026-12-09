@@ -13,9 +13,11 @@ const ICON = {
   formularios: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   documentos: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'
 };
+// Menu lateral. Uma linha ['#', 'Título'] abre um grupo; para criar "Empresas" depois,
+// é só acrescentar ['empresas', 'Empresas'] no grupo Atendimento.
 const NAV = {
-  psicologo: [['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro', 'Finanças'], ['ajustes', 'Ajustes']],
-  secretaria: [['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro', 'Finanças'], ['ajustes', 'Conta']],
+  psicologo: [['#', 'Atendimento'], ['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['#', 'Gestão'], ['financeiro', 'Financeiro'], ['ajustes', 'Ajustes']],
+  secretaria: [['#', 'Atendimento'], ['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['#', 'Gestão'], ['financeiro', 'Financeiro'], ['ajustes', 'Conta']],
   paciente: [['inicio', 'Início'], ['sessoes', 'Agendar'], ['pagamentos', 'Pagamentos', 'Pagar'], ['humor', 'Diário', 'Diário']]
 };
 const ALLOW = {
@@ -36,15 +38,7 @@ const FRASES = [
 let fraseTimer = null;
 function loginShell(conteudo) {
   clearInterval(fraseTimer);
-  $('#root').innerHTML = `<div class="login"><section class="lpane"><div class="lin">${conteudo}</div></section>
-  <aside class="lside" aria-hidden="true"><i class="b b1"></i><i class="b b2"></i><i class="b b3"></i><i class="b b4"></i>
-   <div class="lmark">${esc(INFO.app_nome || 'Paz na Psicologia')}</div><p class="frase" id="frase">${esc(FRASES[0])}</p><div class="fdots">${FRASES.map((_, i) => `<span class="${i ? '' : 'on'}"></span>`).join('')}</div></aside></div>`;
-  let i = 0;
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) fraseTimer = setInterval(() => {
-    const el = $('#frase'); if (!el) { clearInterval(fraseTimer); return; }
-    i = (i + 1) % FRASES.length; el.classList.add('out');
-    setTimeout(() => { el.textContent = FRASES[i]; el.classList.remove('out'); $$('.fdots span').forEach((s, k) => s.classList.toggle('on', k === i)); }, 600);
-  }, 5000);
+  $('#root').innerHTML = `<div class="login"><section class="lpane"><div class="lin">${conteudo}</div></section></div>`;
 }
 let LOGIN_TIPO = null;
 try { LOGIN_TIPO = localStorage.getItem('login-tipo'); } catch (_) { /* */ }
@@ -93,12 +87,14 @@ function shell() {
   const papel = { psicologo: INFO.crp || 'Psicóloga', secretaria: 'Secretária', paciente: 'Paciente' }[ME.role];
   const nm = INFO.app_nome || 'Consultório';
   const quem = ME.role === 'psicologo' ? (INFO.nome || ME.email) : (ME.nome || ME.email);
-  $('#root').innerHTML = `<div class="app"><header class="topbar">
-   <div class="brand"><i aria-hidden="true">${esc(nm[0] || 'S')}</i><span>${esc(nm)}<small>${ME.role === 'paciente' ? 'Portal do paciente' : 'Gestão clínica'}</small></span></div>
-   <nav class="nav" aria-label="Principal">${nav.map(([k, l, s]) => `<a href="#${k}" data-k="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg><span class="lf">${l}</span><span class="ls">${s || l}</span></a>`).join('')}</nav>
-   <div class="tright"><button class="instalar sm" data-a="install" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg><span class="lf">Instalar</span></button>
-   <div class="who"><span class="av" aria-hidden="true">${esc(ini(quem))}</span><div class="wtx"><b>${esc(first(String(quem).replace(/^(Dra?\.?\s+)/i, '')))}</b><span class="mut">${esc(papel)}</span></div><button class="sm ghost" data-a="logout">Sair</button></div></div>
-  </header><main class="main" id="main"></main></div>`;
+  const item = ([k, l]) => k === '#' ? `<span class="ngrp">${esc(l)}</span>` : `<a href="#${k}" data-k="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ''}</svg><span>${esc(l)}</span></a>`;
+  $('#root').innerHTML = `<div class="app"><aside class="side" id="side">
+   <div class="sbrand"><b>${esc(nm)}</b><small>${ME.role === 'paciente' ? 'Portal do paciente' : 'Gestão clínica'}</small><button class="sm ghost menub" data-a="menu" aria-label="Abrir menu" aria-expanded="false">☰</button></div>
+   <nav class="nav" aria-label="Principal">${nav.map(item).join('')}</nav>
+   <div class="sfoot"><button class="instalar sm ghost" data-a="install" hidden>Instalar app</button>
+    <div class="who"><b>${esc(String(quem))}</b><span class="mut">${esc(papel)}</span></div><button class="sm" data-a="logout">Sair</button></div>
+  </aside><main class="main" id="main"></main></div>`;
+  $$('.nav a, .sfoot button').forEach(a => a.addEventListener('click', () => { $('#side').classList.remove('aberto'); }));
   document.title = INFO.app_nome || 'Consultório';
   syncInstall();
 }
@@ -111,6 +107,7 @@ function installBanner() {
   if (off || standalone() || !(INSTALL || isIOS()) || innerWidth > 760) return '';
   return `<div class="banner row between" id="instBan" style="flex-wrap:nowrap"><span>Instale o app no seu celular para abrir com um toque.</span><span class="row" style="flex-wrap:nowrap"><button class="sm pri" data-a="install">Instalar</button><button class="sm" data-a="installOff" aria-label="Dispensar">✕</button></span></div>`;
 }
+ACT.menu = el => { const on = $('#side').classList.toggle('aberto'); el.setAttribute('aria-expanded', on); };
 ACT.installOff = () => { try { localStorage.setItem('install-off', '1'); } catch (_) { /* */ } const b = $('#instBan'); if (b) b.remove(); };
 function syncInstall() { const b = $('.instalar'); if (b) b.hidden = standalone() || !(INSTALL || isIOS()); }
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); INSTALL = e; syncInstall(); if (innerWidth <= 760 && $('#main') && !$('#instBan')) $('#main').insertAdjacentHTML('afterbegin', installBanner()); });
