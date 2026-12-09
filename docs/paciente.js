@@ -161,12 +161,12 @@ VIEWS.formularios = async () => {
   ${sc.map(s => `<section class="glass sec"><h2>${esc(SCALES[s.tipo] ? SCALES[s.tipo].nome.split(' · ')[0] + ' — questionário' : (s.titulo || 'Questionário'))}</h2><form data-f="pscale" data-id="${s.id}" data-t="${s.tipo}" class="list">${scaleForm(s)}<div class="row end"><button class="pri">Enviar respostas</button></div></form></section>`).join('')}
   ${!anamOk && !sc.length ? '<section class="glass sec"><div class="empty">Nenhum formulário pendente. Quando sua psicóloga enviar algum, ele aparece aqui.</div></section>' : ''}`;
 };
-FORM.panam = async d => { await q(sb.rpc('patient_save_anamnese', { d })); toast('Ficha enviada. Obrigada!'); render(); };
+FORM.panam = async d => { await q(sb.rpc('patient_save_anamnese', { d })); closeModal(); toast('Ficha enviada. Obrigada!'); render(); };
 FORM.pscale = async (d, f) => {
   const s = await q(sb.from('scales').select('*').eq('id', f.dataset.id).single());
   const { r, e } = scaleCollect(s, f);
   await q(sb.rpc('patient_answer_scale', { sid: s.id, r, e }));
-  toast('Respostas enviadas. Obrigada!'); render();
+  closeModal(); toast('Respostas enviadas. Obrigada!'); render();
 };
 
 VIEWS.documentos = async () => {
@@ -175,3 +175,94 @@ VIEWS.documentos = async () => {
 };
 ACT.pdocView = async el => { const d = await q(sb.from('documents').select('*').eq('id', el.dataset.id).single()); openModal(`<h2>${esc(d.titulo)}</h2><div class="note"><div class="txt">${esc(d.texto)}</div></div><div class="row end"><button data-a="close">Fechar</button><button class="pri" data-a="pdocPrint" data-id="${d.id}">Imprimir / salvar PDF</button></div>`); };
 ACT.pdocPrint = async el => { const d = await q(sb.from('documents').select('*').eq('id', el.dataset.id).single()); imprimir(d.titulo, d.texto); };
+
+/* ===== Área do paciente, versão mínima: Agendamentos, Agendar, Pedidos e Meu perfil ===== */
+const P_CORES = ['#905df4', '#2f80ed', '#1aa38a', '#33b679', '#f2994a', '#e5534b', '#d4537e', '#43257a'];
+function aplicaCor(c) {
+  if (!c || !/^#[0-9a-f]{6}$/i.test(c)) return;
+  const r = document.documentElement.style;
+  r.setProperty('--vinho', c); r.setProperty('--vinho2', `color-mix(in srgb, ${c} 80%, #000)`);
+  r.setProperty('--vinhoL', `color-mix(in srgb, ${c} 14%, #fff)`); r.setProperty('--fundo', `color-mix(in srgb, ${c} 7%, #fff)`); r.setProperty('--side', `linear-gradient(180deg, color-mix(in srgb, ${c} 72%, #000), color-mix(in srgb, ${c} 55%, #000))`); r.setProperty('--vinhoM', `color-mix(in srgb, ${c} 30%, #fff)`);
+}
+VIEWS.meus = async () => {
+  const agora = Date.now();
+  const ss = await q(sb.from('sessions').select('*').eq('tipo', 'sessao').not('status', 'in', '(cancelada,remarcada)').order('inicio'));
+  const fut = ss.filter(s => D(s.inicio).getTime() + (s.dur || 50) * 60000 + 30 * 60000 > agora && !['realizada', 'falta'].includes(s.status));
+  const linha = s => {
+    const d = D(s.inicio), abre = d.getTime() - 15 * 60000, online = s.modo !== 'presencial', ok = pagoOk(s);
+    let status, acao;
+    if (!ok) { status = '<span class="tag p-aberto">sala não liberada · falta o pagamento</span>'; acao = `<button class="sm vinho" data-a="pay" data-ids="${s.id}">Pagar</button>`; }
+    else if (!online) { status = '<span class="tag p-pago">pago · sessão presencial</span>'; acao = ''; }
+    else if (agora < abre) { status = '<span class="tag p-pago">sala liberada</span>'; acao = `<span class="sm mut">abre às ${hm(new Date(abre))}</span>`; }
+    else { status = '<span class="tag p-pago">sala liberada</span>'; acao = `<button class="sm vinho" data-a="pEntrar" data-id="${s.id}">Entrar na sala</button>`; }
+    return `<tr class="click" data-a="pSess" data-id="${s.id}"><td class="nw">${d.toLocaleDateString('pt-BR')}<br><span class="sm mut cap">${d.toLocaleDateString('pt-BR', { weekday: 'long' })}</span></td><td class="nw num"><b>${hm(d)}</b></td><td>${status}</td><td class="n">${acao}</td></tr>`;
+  };
+  return `<div class="top"><h1>Meus agendamentos</h1><a class="btn pri" href="#agendar">Agendar sessão</a></div>
+  <p class="mut" style="margin:0">A sala abre 15 minutos antes do horário, depois que o pagamento é confirmado.</p>
+  ${fut.length ? `<section class="card agtab"><table class="stack"><thead><tr><th>Data</th><th>Horário</th><th>Sala</th><th class="n"></th></tr></thead><tbody>${fut.map(linha).join('')}</tbody></table></section>` : `<div class="empty">Você não tem sessões marcadas. <a href="#agendar">Agendar uma sessão</a></div>`}`;
+};
+ACT.pEntrar = el => { location.hash = 'sala-' + el.dataset.id; };
+ACT.pSess = async el => {
+  const s = await q(sb.from('sessions').select('*').eq('id', el.dataset.id).single());
+  openModal(`<h2>Sessão</h2><p><b class="cap">${fDiaLongo(s.inicio)}</b> às <b>${fHora(s.inicio)}</b> · ${s.modo}</p>
+   ${podeRemarcar(s) || antecOk(s) ? '' : `<div class="banner">${esc(motivoSemRemarcar(s))}</div>`}
+   <p class="sm mut">${esc(INFO.politica_texto || '')}</p>
+   <div class="row end">${s.status === 'agendada' && pagoOk(s) ? `<button data-a="confirm" data-id="${s.id}">Confirmar presença</button>` : ''}${podeRemarcar(s) ? `<button data-a="book" data-sid="${s.id}">Remarcar</button>` : ''}${antecOk(s) ? `<button class="danger" data-a="pcancel" data-id="${s.id}">Cancelar</button>` : ''}<button class="pri" data-a="close">Fechar</button></div>`);
+};
+VIEWS.agendar = async () => {
+  const L = await q(sb.rpc('free_slots', { dias: 30 }));
+  const g = {}; L.forEach(t => { const k = ymd(D(t)); (g[k] = g[k] || []).push(t); });
+  return `<div class="top"><h1>Agendar sessão</h1></div>
+  <p class="mut" style="margin:0">Escolha um horário livre. Depois de reservar, é só fazer o pagamento para liberar a sala.</p>
+  ${L.length ? `<section class="card sec"><div class="pslots">${Object.keys(g).slice(0, 21).map(k => `<div class="pdia"><div class="pd cap">${fDiaLongo(parseYmd(k))}</div><div class="row">${g[k].map(t => `<button class="sm" data-a="pickSlot" data-ts="${t}" data-sid="">${fHora(t)}</button>`).join('')}</div></div>`).join('')}</div></section>`
+    : '<div class="empty">Não há horários livres nos próximos 30 dias. Fale com sua psicóloga.</div>'}`;
+};
+VIEWS.pedidos = async () => {
+  const [an, sc, ds] = await Promise.all([q(sb.from('anamnese').select('*').maybeSingle()), q(sb.from('scales').select('*').order('solicitada_em', { ascending: false })), q(sb.from('documents').select('id,titulo,created_at').order('created_at', { ascending: false }))]);
+  const cards = [];
+  if (an && an.status !== 'rascunho') cards.push({ t: 'Ficha inicial (anamnese)', d: 'Conte um pouco sobre você', em: an.updated_at, ok: an.status !== 'solicitada', a: an.status === 'solicitada' ? 'data-a="pAbrirAnam"' : 'data-a="pJaEnviado"' });
+  sc.filter(s => !(s.status === 'respondida' && s.solicitada_em === s.respondida_em)).forEach(s => cards.push({ t: SCALES[s.tipo] ? SCALES[s.tipo].nome.split(' · ')[0] : (s.titulo || 'Questionário'), d: 'Questionário', em: s.status === 'respondida' ? s.respondida_em : s.solicitada_em, ok: s.status === 'respondida', a: s.status === 'respondida' ? 'data-a="pJaEnviado"' : `data-a="pAbrirEsc" data-id="${s.id}"` }));
+  const pend = cards.filter(c => !c.ok), feitos = cards.filter(c => c.ok);
+  const card = c => `<button class="pcard${c.ok ? ' ok' : ''}" ${c.a}><span class="pci">${c.ok ? '✓' : '!'}</span><b>${esc(c.t)}</b><span class="sm mut">${esc(c.d)} · ${c.ok ? 'enviado em ' : 'pedido em '}${c.em ? fData(c.em) : "recentemente"}</span>${c.ok ? '<span class="tag p-pago">enviado</span>' : '<span class="tag p-aberto">responder</span>'}</button>`;
+  return `<div class="top"><h1>Pedidos da psicóloga</h1></div>
+  <p class="mut" style="margin:0">Quando sua psicóloga pedir alguma coisa, aparece aqui. Toque no cartão para responder; ao enviar, ela recebe na hora.</p>
+  <h2 class="ptit">Para responder</h2>${pend.length ? `<div class="cards">${pend.map(card).join('')}</div>` : '<div class="empty">Nada pendente por enquanto.</div>'}
+  ${feitos.length ? `<h2 class="ptit">Já enviados</h2><div class="cards">${feitos.map(card).join('')}</div>` : ''}
+  ${ds.length ? `<h2 class="ptit">Documentos</h2><div class="cards">${ds.map(d => `<button class="pcard doc" data-a="pdocView" data-id="${d.id}"><span class="pci">▤</span><b>${esc(d.titulo)}</b><span class="sm mut">Compartilhado em ${fData(d.created_at)}</span><span class="tag">abrir</span></button>`).join('')}</div>` : ''}`;
+};
+ACT.pAbrirAnam = async () => {
+  const an = await q(sb.from('anamnese').select('*').maybeSingle());
+  openModal(`<h2>Ficha inicial (anamnese)</h2><p class="mut">Responda com calma; você pode escrever o quanto quiser. Só a sua psicóloga terá acesso.</p><form data-f="panam" class="list">${ANAM.filter(a => a[0] !== 'obs').map(([k, l]) => `<label>${l}<textarea name="${k}">${esc(an?.dados?.[k] || '')}</textarea></label>`).join('')}<div class="row end"><button type="button" data-a="close">Depois</button><button class="pri">Enviar para a psicóloga</button></div></form>`);
+};
+ACT.pAbrirEsc = async el => {
+  const s = await q(sb.from('scales').select('*').eq('id', el.dataset.id).single());
+  openModal(`<h2>${esc(SCALES[s.tipo] ? SCALES[s.tipo].nome.split(' · ')[0] : (s.titulo || 'Questionário'))}</h2><form data-f="pscale" data-id="${s.id}" data-t="${s.tipo}" class="list">${scaleForm(s)}<div class="row end"><button type="button" data-a="close">Depois</button><button class="pri">Enviar para a psicóloga</button></div></form>`);
+};
+ACT.pJaEnviado = () => openModal(`<h2>Já enviado</h2><p>Sua psicóloga já recebeu suas respostas. Se quiser mudar alguma coisa, fale com ela na próxima sessão.</p><div class="row end"><button class="pri" data-a="close">Ok</button></div>`);
+VIEWS.perfil = async () => {
+  const cor = ME.cor || P_CORES[0];
+  return `<div class="top"><h1>Meu perfil</h1></div>
+  <section class="card sec"><div class="perfil">
+   <div class="pfoto">${ME.foto ? `<img src="${esc(ME.foto)}" alt="Sua foto">` : `<span>${esc(ini(ME.nome || ME.email))}</span>`}</div>
+   <div><b style="font-size:18px">${esc(ME.nome || '')}</b><br><span class="mut">${esc(ME.email || '')}</span>
+    <div class="row" style="margin-top:12px"><label class="btn sm" style="display:inline-flex;cursor:pointer">Trocar foto<input type="file" accept="image/*" data-c="pFoto" hidden></label>${ME.foto ? '<button class="sm" data-a="pSemFoto">Remover foto</button>' : ''}</div></div></div>
+   <h2 class="ptit">Cor do seu app</h2>
+   <div class="pcores">${P_CORES.map(c => `<button class="pcor${c === cor ? ' on' : ''}" style="background:${c}" data-a="pCor" data-c="${c}" aria-label="Cor ${c}"></button>`).join('')}</div>
+   <p class="sm mut" style="margin-top:16px">Para mudar nome, telefone ou e-mail, fale com sua psicóloga.</p></section>`;
+};
+async function salvaPerfil(foto, cor) { await q(sb.rpc('set_my_profile', { foto: foto || null, cor: cor || null })); ME.foto = foto || null; ME.cor = cor || null; }
+ACT.pCor = async el => { const c = el.dataset.c; aplicaCor(c); await salvaPerfil(ME.foto, c); toast('Cor salva'); render(); };
+ACT.pSemFoto = async () => { await salvaPerfil(null, ME.cor); shell(); render(); };
+document.addEventListener('change', async ev => {
+  const inp = ev.target; if (!inp.matches || !inp.matches('input[data-c="pFoto"]') || !inp.files[0]) return;
+  const img = new Image(), url = URL.createObjectURL(inp.files[0]);
+  img.onload = async () => {
+    const T = 240, cv = document.createElement('canvas'), m = Math.min(img.width, img.height);
+    cv.width = cv.height = T; cv.getContext('2d').drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, T, T);
+    URL.revokeObjectURL(url);
+    try { await salvaPerfil(cv.toDataURL('image/jpeg', 0.82), ME.cor); toast('Foto salva'); shell(); render(); } catch (e) { toast(e.message, true); }
+  };
+  img.src = url;
+});
+// telas antigas do paciente levam para a lista nova
+VIEWS.inicio = VIEWS.meus; VIEWS.sessoes = VIEWS.meus; VIEWS.pagamentos = VIEWS.meus;

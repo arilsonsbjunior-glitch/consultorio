@@ -1,6 +1,10 @@
 'use strict';
 /* ===== Inicialização, login, navegação e sala de vídeo ===== */
 const ICON = {
+  meus: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+  agendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4M12 13v5m-2.5-2.5h5"/>',
+  pedidos: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  perfil: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
   agendamentos: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
   painel: '<path d="M4 13h6V4H4zm10 7h6V11h-6zM4 20h6v-4H4zm10-11h6V4h-6z"/>',
   agenda: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4"/>',
@@ -20,12 +24,12 @@ const NAV = {
   // Ajustes volta para o menu depois (a tela continua existindo).
   psicologo: [['agenda', 'Agenda'], ['agendamentos', 'Agendamentos'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro']],
   secretaria: [['agenda', 'Agenda'], ['agendamentos', 'Agendamentos'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro']],
-  paciente: [['inicio', 'Início'], ['sessoes', 'Agendar'], ['pagamentos', 'Pagamentos', 'Pagar'], ['humor', 'Diário', 'Diário']]
+  paciente: [['meus', 'Agendamentos'], ['agendar', 'Agendar'], ['pedidos', 'Pedidos'], ['perfil', 'Meu perfil']]
 };
 const ALLOW = {
   psicologo: ['painel', 'agenda', 'agendamentos', 'pacientes', 'paciente', 'financeiro', 'ajustes', 'sala'],
   secretaria: ['painel', 'agenda', 'agendamentos', 'pacientes', 'paciente', 'financeiro', 'ajustes'],
-  paciente: ['inicio', 'sessoes', 'pagamentos', 'humor', 'formularios', 'documentos', 'sala']
+  paciente: ['meus', 'agendar', 'pedidos', 'perfil', 'inicio', 'sessoes', 'pagamentos', 'formularios', 'documentos', 'sala']
 };
 
 /* ---------- login: primeiro pergunta quem é ---------- */
@@ -94,10 +98,11 @@ function shell() {
    <div class="sbrand"><b>${esc(nm)}</b><small>${ME.role === 'paciente' ? 'Portal do paciente' : 'Gestão clínica'}</small><button class="sm ghost menub" data-a="menu" aria-label="Abrir menu" aria-expanded="false">☰</button></div>
    <nav class="nav" aria-label="Principal">${nav.map(item).join('')}</nav>
    <div class="sfoot"><button class="instalar sm ghost" data-a="install" hidden>Instalar app</button>
-    <div class="who"><b>${esc(String(quem))}</b><span class="mut">${esc(papel)}</span></div><button class="sm" data-a="logout">Sair</button></div>
+    <div class="who">${ME.foto ? `<img class="wfoto" src="${esc(ME.foto)}" alt="">` : ''}<b>${esc(String(quem))}</b><span class="mut">${esc(papel)}</span></div><button class="sm" data-a="logout">Sair</button></div>
   </aside><main class="main" id="main"></main></div>`;
   $$('.nav a, .sfoot button').forEach(a => a.addEventListener('click', () => { $('#side').classList.remove('aberto'); }));
   document.title = INFO.app_nome || 'Consultório';
+  if (ME.role === 'paciente' && ME.cor && typeof aplicaCor === 'function') aplicaCor(ME.cor);
   syncInstall();
 }
 /* ---------- app instalável ---------- */
@@ -125,14 +130,14 @@ function route() {
   let h = decodeURIComponent(location.hash.slice(1));
   if (/access_token|error=|type=/.test(h)) h = '';
   h = h.split('?')[0].split('&')[0];
-  return h || (isStaff() ? 'agenda' : 'inicio');
+  return h || (isStaff() ? 'agenda' : 'meus');
 }
 let renderN = 0;
 async function render() {
   if (!ME || !$('#main')) return;
   const n = ++renderN;
   const r = route(), i = r.indexOf('-'), name = i > 0 ? r.slice(0, i) : r, arg = i > 0 ? r.slice(i + 1) : '';
-  const view = ALLOW[ME.role].includes(name) && VIEWS[name] ? name : (isStaff() ? 'agenda' : 'inicio');
+  const view = ALLOW[ME.role].includes(name) && VIEWS[name] ? name : (isStaff() ? 'agenda' : 'meus');
   const navBase = view === 'paciente' ? 'pacientes' : view === 'sala' ? (isStaff() ? 'agendamentos' : 'sessoes') : view;
   $$('.nav a').forEach(a => a.classList.toggle('on', a.dataset.k === navBase));
   if (/status=approved|collection_status=approved/.test(location.hash)) toast('Pagamento recebido! A confirmação aparece em instantes.');
@@ -153,7 +158,7 @@ window.addEventListener('hashchange', () => { closeModal(); render(); window.scr
 
 /* ---------- sala de vídeo ---------- */
 VIEWS.sala = async sid => {
-  const back = isStaff() ? '#agendamentos' : '#inicio';
+  const back = isStaff() ? '#agendamentos' : '#meus';
   const [r, s] = await Promise.all([fn('sala', { session_id: sid }), q(sb.from('sessions').select('id,patient_id,inicio,dur,modo,valor, patients(nome)').eq('id', sid).single())]);
   const titulo = isStaff() ? `Sessão com ${esc(first(s.patients?.nome))}` : 'Sua sessão';
   if (r.bloqueado) {

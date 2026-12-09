@@ -240,10 +240,10 @@ const TPL = {
 VIEWS.paciente = async id => {
   const p = await q(sb.from('patients').select('*').eq('id', id).single());
   // Ordem pensada no dia a dia: primeiro as sessões, depois o prontuário, por último o cadastro.
-  const tabs = [['sessoes', 'Sessões']].concat(isPsi() ? [['evolucao', 'Prontuário'], ['anamnese', 'Anamnese'], ['humor', 'Diário'], ['escalas', 'Escalas'], ['documentos', 'Documentos']] : [], [['cadastro', 'Cadastro']]);
+  const tabs = [['sessoes', 'Sessões']].concat(isPsi() ? [['evolucao', 'Prontuário'], ['pedidos', 'Pedidos'], ['anamnese', 'Anamnese'], ['documentos', 'Documentos']] : [], [['cadastro', 'Cadastro']]);
   if (!tabs.some(t => t[0] === ptab)) ptab = 'sessoes';
   if (!['sessoes', 'cadastro'].includes(ptab)) sb.rpc('log_access', { pid: id, acao: 'abriu ' + ptab }).then(() => {});
-  const T = { sessoes: tabSessoes, cadastro: tabCadastro, anamnese: tabAnam, evolucao: tabEvo, humor: tabHumor, escalas: tabEsc, documentos: tabDocs };
+  const T = { sessoes: tabSessoes, cadastro: tabCadastro, pedidos: tabPedidos, anamnese: tabAnam, evolucao: tabEvo, humor: tabHumor, escalas: tabEsc, documentos: tabDocs };
   const body = await T[ptab](p);
   const sit = p.status === 'ativo' ? '<span class="tag p-pago">ativo</span>' : `<span class="tag">${esc(p.status || '')}</span>`;
   return `<a class="voltar" href="#pacientes">← Pacientes</a>
@@ -328,7 +328,7 @@ async function tabEsc(p) {
   <p class="sm mut" style="margin-top:12px">PHQ-9 e GAD-7 são instrumentos de rastreio de uso livre; a interpretação clínica é sua.</p>`;
 }
 ACT.sendScale = async el => {
-  await q(sb.from('scales').insert({ patient_id: el.dataset.id, tipo: el.dataset.t, titulo: SCALES[el.dataset.t].curto }));
+  await q(sb.from('scales').insert({ patient_id: el.dataset.id, tipo: el.dataset.t, titulo: SCALES[el.dataset.t].curto, status: 'pendente', solicitada_em: new Date().toISOString() }));
   const r = await fn('notificar', { tipo: 'escala', patient_id: el.dataset.id }).catch(() => ({}));
   toast(r.enviado ? 'Enviado por e-mail e disponível no portal' : 'Disponível no portal do paciente'); render();
 };
@@ -336,7 +336,7 @@ ACT.customScale = el => openModal(`<h2>Questionário próprio</h2><form data-f="
 FORM.customScale = async (d, f) => {
   const ps = d.perguntas.split('\n').map(s => s.trim()).filter(Boolean);
   if (!ps.length) throw new Error('Escreva pelo menos uma pergunta');
-  await q(sb.from('scales').insert({ patient_id: f.dataset.id, tipo: 'custom', titulo: d.titulo, perguntas: ps }));
+  await q(sb.from('scales').insert({ patient_id: f.dataset.id, tipo: 'custom', titulo: d.titulo, perguntas: ps, status: 'pendente', solicitada_em: new Date().toISOString() }));
   await fn('notificar', { tipo: 'escala', patient_id: f.dataset.id }).catch(() => ({}));
   closeModal(); toast('Questionário enviado'); render();
 };
@@ -353,10 +353,12 @@ ACT.delScale = async el => { await q(sb.from('scales').delete().eq('id', el.data
 
 async function tabDocs(p) {
   const ds = await q(sb.from('documents').select('*').eq('patient_id', p.id).order('created_at', { ascending: false }));
-  return `<div class="row" style="margin-bottom:16px"><button data-a="docRecibo" data-id="${p.id}">Recibo</button>${Object.keys(DOCS).map(k => `<button data-a="docNew" data-k="${k}" data-id="${p.id}">${DOCS[k][0]}</button>`).join('')}</div>
-  <div class="list">${ds.map(d => `<div class="note"><span class="meta">${esc(d.titulo)} · ${fData(d.created_at)} ${d.compartilhado ? '<span class="tag p-pago">compartilhado</span>' : ''}</span><div class="txt" style="max-height:160px;overflow:auto">${esc(d.texto)}</div><div class="row end" style="margin-top:8px"><button class="sm" data-a="docPrint" data-id="${d.id}">Imprimir / PDF</button><button class="sm" data-a="docShare" data-id="${d.id}" data-v="${d.compartilhado ? 0 : 1}" data-p="${p.id}">${d.compartilhado ? 'Deixar de compartilhar' : 'Compartilhar com o paciente'}</button><button class="sm danger" data-a="docDel" data-id="${d.id}">Excluir</button></div></div>`).join('') || '<div class="empty">Nenhum documento. Gere recibos, declarações, contratos, termos e encaminhamentos — tudo fica guardado aqui.</div>'}</div>`;
+  return `<div class="row" style="margin-bottom:16px"><button class="vinho" data-a="docBranco" data-id="${p.id}">+ Documento em branco</button><button data-a="docRecibo" data-id="${p.id}">Recibo</button>${Object.keys(DOCS).map(k => `<button data-a="docNew" data-k="${k}" data-id="${p.id}">${DOCS[k][0]}</button>`).join('')}</div>
+  <div class="list">${ds.map(d => `<div class="note"><span class="meta">${esc(d.titulo)} · ${fData(d.created_at)} ${d.compartilhado ? '<span class="tag p-pago">compartilhado</span>' : ''}</span><div class="txt" style="max-height:160px;overflow:auto">${esc(d.texto)}</div><div class="row end" style="margin-top:8px"><button class="sm" data-a="docEdit" data-id="${d.id}">Editar</button><button class="sm" data-a="docPrint" data-id="${d.id}">Imprimir / PDF</button><button class="sm" data-a="docShare" data-id="${d.id}" data-v="${d.compartilhado ? 0 : 1}" data-p="${p.id}">${d.compartilhado ? 'Deixar de compartilhar' : 'Compartilhar com o paciente'}</button><button class="sm danger" data-a="docDel" data-id="${d.id}">Excluir</button></div></div>`).join('') || '<div class="empty">Nenhum documento. Gere recibos, declarações, contratos, termos e encaminhamentos — tudo fica guardado aqui.</div>'}</div>`;
 }
-function docEditor(pid, titulo, texto) { openModal(`<h2>${esc(titulo)}</h2><form data-f="doc" data-id="${pid}" data-t="${esc(titulo)}" class="list"><textarea name="texto" style="min-height:360px">${esc(texto)}</textarea><label class="chk"><input type="checkbox" name="share"> Compartilhar no portal do paciente</label><div class="row end"><button type="button" data-a="close">Cancelar</button><button type="button" data-a="docPrintRaw">Imprimir</button><button class="pri">Salvar</button></div></form>`); }
+function docEditor(pid, titulo, texto, doc) { openModal(`<h2>${doc ? 'Editar documento' : 'Novo documento'}</h2><form data-f="doc" data-id="${pid}" data-doc="${doc ? doc.id : ''}" class="list"><label>Título<input name="titulo" required value="${esc(titulo)}"></label><label>Texto<textarea name="texto" style="min-height:360px">${esc(texto)}</textarea></label><label class="chk"><input type="checkbox" name="share" ${doc?.compartilhado ? 'checked' : ''}> Compartilhar no app do paciente</label><div class="row end"><button type="button" data-a="close">Cancelar</button><button type="button" data-a="docPrintRaw">Imprimir</button><button class="pri">Salvar</button></div></form>`); }
+ACT.docBranco = el => docEditor(el.dataset.id, '', '');
+ACT.docEdit = async el => { const d = await q(sb.from('documents').select('*').eq('id', el.dataset.id).single()); docEditor(d.patient_id, d.titulo, d.texto, d); };
 ACT.docNew = async el => { const p = await q(sb.from('patients').select('*').eq('id', el.dataset.id).single()); const [t, f] = DOCS[el.dataset.k]; docEditor(p.id, t, f(p)); };
 ACT.docRecibo = async el => {
   const ss = await q(sb.from('sessions').select('id,inicio,valor,pago').eq('patient_id', el.dataset.id).eq('pago', true).order('inicio', { ascending: false }).limit(30));
@@ -371,12 +373,14 @@ FORM.reciboSel = async (d, f) => {
   docEditor(p.id, 'Recibo', reciboTexto(p, ss));
 };
 FORM.doc = async (d, f) => {
-  const share = !!d.share;
-  await q(sb.from('documents').insert({ patient_id: f.dataset.id, titulo: f.dataset.t, tipo: f.dataset.t, texto: d.texto, compartilhado: share }));
-  if (share) await fn('notificar', { tipo: 'documento', patient_id: f.dataset.id }).catch(() => ({}));
+  const share = !!d.share, titulo = d.titulo.trim() || 'Documento';
+  let antes = null;
+  if (f.dataset.doc) { antes = await q(sb.from('documents').select('compartilhado').eq('id', f.dataset.doc).single()); await q(sb.from('documents').update({ titulo, texto: d.texto, compartilhado: share }).eq('id', f.dataset.doc)); }
+  else await q(sb.from('documents').insert({ patient_id: f.dataset.id, titulo, tipo: titulo, texto: d.texto, compartilhado: share }));
+  if (share && !antes?.compartilhado) await fn('notificar', { tipo: 'documento', patient_id: f.dataset.id }).catch(() => ({}));
   closeModal(); toast('Documento salvo'); render();
 };
-ACT.docPrintRaw = () => { const f = $('#md form'); imprimir(f.dataset.t, f.querySelector('textarea').value); };
+ACT.docPrintRaw = () => { const f = $('#md form'); imprimir(f.querySelector('[name=titulo]').value, f.querySelector('textarea').value); };
 ACT.docPrint = async el => { const d = await q(sb.from('documents').select('*').eq('id', el.dataset.id).single()); imprimir(d.titulo, d.texto); };
 ACT.docShare = async el => { const v = el.dataset.v === '1'; await q(sb.from('documents').update({ compartilhado: v }).eq('id', el.dataset.id)); if (v) await fn('notificar', { tipo: 'documento', patient_id: el.dataset.p }).catch(() => ({})); toast(v ? 'Compartilhado no portal' : 'Não compartilhado'); render(); };
 ACT.docDel = el => confirmBox('Excluir este documento?', async () => { await q(sb.from('documents').delete().eq('id', el.dataset.id)); render(); }, 'Excluir');
@@ -403,7 +407,14 @@ VIEWS.financeiro = async () => {
   const vis = linhas.filter(r => finFiltro === 'todos' || (finFiltro === 'pendente' ? r.sit !== 'em dia' : r.sit === 'em dia'));
   const totAtr = linhas.filter(r => r.atr).length, totAb = linhas.reduce((t, r) => t + r.aberto, 0);
   const tagSit = { 'atrasado': '<span class="tag p-vencido">pagamento atrasado</span>', 'aguardando': '<span class="tag p-aberto">aguardando pagamento</span>', 'em dia': '<span class="tag p-pago">em dia</span>' };
-  const f = (v, t) => `<button class="${finFiltro === v ? 'on' : ''}" data-a="finFiltro" data-v="${v}">${t}</button>`;
+  const nPend = linhas.filter(r => r.sit !== 'em dia').length, nOk = linhas.length - nPend;
+  const f = (v, t, n, cls) => `<button class="${finFiltro === v ? 'on' : ''}" data-a="finFiltro" data-v="${v}">${t}<i class="cnt ${cls || ''}">${n}</i></button>`;
+  // rosca: situação dos pacientes
+  const nAtr = linhas.filter(r => r.sit === 'atrasado').length, nAg = linhas.filter(r => r.sit === 'aguardando').length, tot = linhas.length || 1;
+  const fatias = [[nOk, '#33b679', 'Em dia'], [nAg, '#f6bf26', 'Aguardando pagamento'], [nAtr, '#e5534b', 'Atrasado']];
+  let acc = 0; const C = 2 * Math.PI * 40;
+  const rosca = `<div class="rosca"><svg viewBox="0 0 100 100" width="132" height="132" aria-hidden="true"><circle cx="50" cy="50" r="40" fill="none" stroke="#f0eef5" stroke-width="13"/>${fatias.map(([n, c]) => { if (!n) return ''; const len = n / tot * C, el = `<circle cx="50" cy="50" r="40" fill="none" stroke="${c}" stroke-width="13" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-acc}" transform="rotate(-90 50 50)"/>`; acc += len; return el; }).join('')}<text x="50" y="49" text-anchor="middle" font-size="20" font-weight="600" fill="#09031c">${linhas.length}</text><text x="50" y="63" text-anchor="middle" font-size="8.5" fill="#76767b">pacientes</text></svg>
+   <ul>${fatias.map(([n, c, t]) => `<li><i style="background:${c}"></i><span>${t}</span><b>${Math.round(n / tot * 100)}%</b><span class="mut">${n} ${n === 1 ? 'paciente' : 'pacientes'}</span></li>`).join('')}</ul></div>`;
   // histórico: quanto entrou em cada um dos últimos 12 meses (pela data do pagamento)
   const hoje = new Date(), meses = [];
   for (let k = 11; k >= 0; k--) { const d = new Date(hoje.getFullYear(), hoje.getMonth() - k, 1); meses.push({ d, v: 0, n: 0 }); }
@@ -422,8 +433,9 @@ VIEWS.financeiro = async () => {
    <div class="barras">${meses.map((m, i) => `<div class="barra${i === 11 ? ' atual' : ''}" title="${mesNome(m.d)}: ${brl(m.v)} (${m.n} ${m.n === 1 ? 'sessão' : 'sessões'})"><span class="bv">${m.v ? NF.format(Math.round(m.v)) : ''}</span><i style="height:${Math.round(m.v / max * 100)}%"></i><span class="bm">${mesNome(m.d)}</span></div>`).join('')}</div>${porAno}</section>`;
   return `<div class="top"><h1>Financeiro</h1></div>
   ${hist}
-  <div class="row between" style="margin-top:8px"><h2 style="font-size:16px">Por paciente</h2><div class="seg" role="group" aria-label="Filtro">${f('todos', 'Todos')}${f('pendente', 'Com pendência')}${f('emdia', 'Em dia')}</div></div>
+  <h2 style="margin-top:8px">Por paciente</h2>
   <p class="mut" style="margin:0">${totAtr ? `${totAtr} ${totAtr === 1 ? 'paciente com pagamento atrasado' : 'pacientes com pagamento atrasado'} · ` : ''}${brl(totAb)} em aberto no total</p>
+  <div class="finbar">${rosca}<nav class="ftabs" role="tablist">${f('todos', 'Todos', linhas.length)}${f('pendente', 'Com pendência', nPend, 'bad')}${f('emdia', 'Em dia', nOk, 'ok')}</nav></div>
   <section class="card fin">${vis.length ? `<div class="finh"><span>Paciente</span><span>Pagas</span><span>A pagar</span><span class="n">Em aberto</span><span>Situação</span></div>` + vis.map(r => `<details class="finr"><summary><span><b>${esc(r.p.nome)}</b></span><span class="num">${r.pagas}</span><span class="num">${r.atr + r.fut}</span><span class="n">${brlh(r.aberto)}</span><span>${tagSit[r.sit]}</span></summary>
     <table class="stack fins"><thead><tr><th>Data</th><th>Sessão</th><th>Pagamento</th><th class="n">Valor</th></tr></thead><tbody>${r.l.map(x => `<tr class="click" data-a="openSession" data-id="${x.id}"><td class="nw">${fDT(x.inicio)}</td><td class="s-${x.status}">${x.status}</td><td>${payTag(x)}${x.pago && x.pago_em ? ` <span class="sm mut">em ${fData(x.pago_em)}</span>` : ''}</td><td class="n">${brlh(x.valor)}</td></tr>`).join('')}</tbody></table></details>`).join('') : '<div class="empty" style="margin:16px">Nenhum paciente aqui.</div>'}</section>`;
 };
@@ -512,27 +524,54 @@ ACT.exportAll = async () => {
    A psicóloga entra quando quiser; o paciente só 15 min antes e com o pagamento confirmado. */
 VIEWS.agendamentos = async () => {
   const agora = new Date(), desde = addDays(agora, -30), ate = addDays(agora, 30);
-  const todas = await q(sb.from('sessions').select('id,inicio,dur,modo,valor,status,pago,pag_metodo,tipo,patient_id, patients(nome,nome_social)').eq('tipo', 'sessao').in('status', ['agendada', 'confirmada']).gte('inicio', desde.toISOString()).lte('inicio', ate.toISOString()).order('inicio'));
-  // já começaram e ainda não foram marcadas como feitas: ficam no topo até a Agda marcar
-  const passou = s => D(s.inicio) <= agora;
-  const pend = todas.filter(passou), prox = todas.filter(s => !passou(s));
-  const hoje = ymd(agora), amanha = ymd(addDays(agora, 1)), dias = {};
-  prox.forEach(s => (dias[ymd(D(s.inicio))] = dias[ymd(D(s.inicio))] || []).push(s));
-  const titulo = k => k === hoje ? 'Hoje' : k === amanha ? 'Amanhã' : D(k + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
-  const item = s => {
-    const liberada = s.pago || s.pag_metodo === 'isento', online = s.modo !== 'presencial', foi = passou(s);
-    const estado = online ? (liberada ? '<span class="tag p-pago">sala liberada</span>' : '<span class="tag p-aberto">sala não liberada · aguardando pagamento</span>')
-      : `<span class="tag">presencial</span>${liberada ? '<span class="tag p-pago">pago</span>' : '<span class="tag p-aberto">aguardando pagamento</span>'}`;
-    const botoes = [foi ? `<button class="sm" data-a="feita" data-id="${s.id}">Já fiz essa</button>` : '', online && D(s.inicio).getTime() + (s.dur || 50) * 60000 > agora ? `<button class="sm${liberada ? ' vinho' : ''}" data-a="goRoom" data-id="${s.id}">Entrar na sala</button>` : ''].join('');
-    return `<div class="agi click" data-a="openSession" data-id="${s.id}"><span class="agh num">${foi && ymd(D(s.inicio)) !== hoje ? fData(s.inicio).slice(0, 5) + '<br>' : ''}${hm(D(s.inicio))}</span><span class="av agav" style="${avCor(s.patients?.nome)}">${esc(ini(s.patients?.nome_social || s.patients?.nome || ''))}</span><span class="agn"><b>${esc(s.patients?.nome_social || s.patients?.nome || '')}</b><span class="mut sm">${s.dur || 50} min · ${online ? 'online' : 'presencial'}</span></span><span class="age">${estado}</span><span class="agb">${botoes}</span></div>`;
+  // lista contínua em ordem de horário; as que já começaram e não foram marcadas como feitas aparecem primeiro (são as mais antigas)
+  const ss = await q(sb.from('sessions').select('id,inicio,dur,modo,valor,status,pago,pag_metodo,tipo,patient_id, patients(nome,nome_social)').eq('tipo', 'sessao').in('status', ['agendada', 'confirmada']).gte('inicio', desde.toISOString()).lte('inicio', ate.toISOString()).order('inicio'));
+  const linha = s => {
+    const d = D(s.inicio), liberada = s.pago || s.pag_metodo === 'isento', online = s.modo !== 'presencial', foi = d <= agora;
+    const nome = s.patients?.nome_social || s.patients?.nome || '';
+    const status = online ? (liberada ? '<span class="tag p-pago">sala liberada</span>' : '<span class="tag p-aberto">sala não liberada · aguardando pagamento</span>')
+      : (liberada ? '<span class="tag p-pago">presencial · pago</span>' : '<span class="tag p-aberto">presencial · aguardando pagamento</span>');
+    const acao = foi ? `<button class="sm" data-a="feita" data-id="${s.id}">Já fiz essa</button>` : online ? `<button class="sm${liberada ? ' vinho' : ''}" data-a="goRoom" data-id="${s.id}">Entrar na sala</button>` : '';
+    return `<tr class="click${foi ? ' passou' : ''}" data-a="openSession" data-id="${s.id}">
+      <td class="nw">${d.toLocaleDateString('pt-BR')}${foi ? '<br><span class="sm passou-t">já passou</span>' : ''}</td>
+      <td class="nw num"><b>${hm(d)}</b></td>
+      <td><div class="pess"><span class="av" style="${avCor(s.patients?.nome)}">${esc(ini(nome))}</span><span><b>${esc(nome)}</b><br><span class="sm mut">${s.dur || 50} min · ${online ? 'online' : 'presencial'}</span></span></div></td>
+      <td>${status}</td>
+      <td class="n">${acao}</td></tr>`;
   };
-  const blocoPend = pend.length ? `<h2 class="agp">Já passaram: marque quando tiver feito</h2>${pend.map(item).join('')}` : '';
-  const blocoProx = Object.keys(dias).map(k => `<h2>${titulo(k)}</h2>${dias[k].map(item).join('')}`).join('');
   return `<div class="top"><h1>Agendamentos</h1><a class="btn" href="#agenda">Ver na agenda</a></div>
-  <p class="mut" style="margin:0">Em ordem de horário: a mais próxima fica em cima. Você entra na sala quando quiser; o paciente só 15 minutos antes, e se o pagamento estiver confirmado.</p>
-  ${blocoPend || blocoProx ? `<section class="card agd">${blocoPend}${blocoProx}</section>` : '<div class="empty">Nenhuma sessão marcada nos próximos 30 dias.</div>'}`;
+  <p class="mut" style="margin:0">Em ordem de horário. Você entra na sala quando quiser; o paciente só 15 minutos antes, e se o pagamento estiver confirmado.</p>
+  ${ss.length ? `<section class="card agtab"><table class="stack"><thead><tr><th>Data</th><th>Horário</th><th>Paciente</th><th>Status</th><th class="n"></th></tr></thead><tbody>${ss.map(linha).join('')}</tbody></table></section>` : '<div class="empty">Nenhuma sessão marcada nos próximos 30 dias.</div>'}`;
 };
 ACT.feita = async el => {
   await q(sb.from('sessions').update({ status: 'realizada' }).eq('id', el.dataset.id));
   toast('Sessão marcada como feita'); render(); gSync();
 };
+
+/* Pedidos: o que a psicóloga mandou o paciente preencher e o que ele já respondeu */
+async function tabPedidos(p) {
+  const [an, sc] = await Promise.all([q(sb.from('anamnese').select('*').eq('patient_id', p.id).maybeSingle()), q(sb.from('scales').select('*').eq('patient_id', p.id).order('solicitada_em', { ascending: false }))]);
+  const cards = [];
+  if (an && an.status !== 'rascunho') cards.push({ t: 'Ficha inicial (anamnese)', em: an.updated_at, ok: ['respondida', 'revisada'].includes(an.status), novo: an.status === 'respondida', a: `data-a="verAnam" data-id="${p.id}"`, cancel: `data-a="cancelAnam" data-id="${p.id}"` });
+  sc.filter(s => !(s.status === 'respondida' && s.solicitada_em === s.respondida_em)).forEach(s => cards.push({ t: SCALES[s.tipo] ? SCALES[s.tipo].nome : (s.titulo || 'Questionário'), em: s.status === 'respondida' ? s.respondida_em : s.solicitada_em, ok: s.status === 'respondida', a: s.status === 'respondida' ? `data-a="viewScale" data-id="${s.id}"` : '', cancel: `data-a="cancelEsc" data-id="${s.id}"` }));
+  return `<div class="row" style="margin-bottom:18px"><span class="mut sm" style="margin-right:4px">Enviar para o paciente:</span>${!an || an.status === 'rascunho' ? `<button class="sm vinho" data-a="askAnam" data-id="${p.id}">Ficha de anamnese</button>` : ''}<button class="sm" data-a="sendScale" data-t="phq9" data-id="${p.id}">PHQ-9</button><button class="sm" data-a="sendScale" data-t="gad7" data-id="${p.id}">GAD-7</button><button class="sm" data-a="customScale" data-id="${p.id}">Questionário próprio</button></div>
+  ${cards.length ? `<div class="cards">${cards.map(c => c.ok ? `<button class="pcard ok" ${c.a}><span class="pci">✓</span><b>${esc(c.t)}</b><span class="sm mut">Respondido em ${c.em ? fData(c.em) : "recentemente"}</span><span class="tag p-pago">${c.novo ? 'nova resposta · ver' : 'ver respostas'}</span></button>`
+      : `<div class="pcard"><span class="pci">…</span><b>${esc(c.t)}</b><span class="sm mut">Enviado em ${c.em ? fData(c.em) : "recentemente"}</span><span class="row" style="gap:6px;margin-top:4px"><span class="tag p-aberto">aguardando o paciente</span><button class="sm ghost danger" ${c.cancel}>Cancelar envio</button></span></div>`).join('')}</div>`
+    : '<div class="empty">Nada enviado ainda. Use os botões acima para mandar a ficha de anamnese ou um questionário. O paciente recebe um aviso e responde pelo app.</div>'}`;
+}
+ACT.verAnam = async el => {
+  const a = await q(sb.from('anamnese').select('*').eq('patient_id', el.dataset.id).maybeSingle());
+  if (!a || a.status === 'solicitada') { toast('O paciente ainda não respondeu'); return; }
+  if (a.status === 'respondida') await q(sb.from('anamnese').update({ status: 'revisada' }).eq('patient_id', el.dataset.id));
+  openModal(`<h2>Ficha inicial (anamnese)</h2><p class="sm mut">Respondida pelo paciente.</p><dl class="dl">${ANAM.filter(x => x[0] !== 'obs').map(([k, l]) => `<dt>${l}</dt><dd>${esc(a.dados?.[k] || '—')}</dd>`).join('')}</dl>
+  <div class="row end"><button data-a="irAnam">Abrir para editar</button><button class="pri" data-a="close">Fechar</button></div>`);
+  if (a.status === 'respondida') render();
+};
+ACT.irAnam = () => { closeModal(); ptab = 'anamnese'; render(); };
+
+ACT.cancelAnam = el => confirmBox('Cancelar o envio da ficha de anamnese? Ela some do app do paciente. O que já estiver escrito fica guardado.', async () => {
+  await q(sb.from('anamnese').update({ status: 'rascunho' }).eq('patient_id', el.dataset.id).eq('status', 'solicitada')); toast('Envio cancelado: o paciente não vê mais este pedido.'); render();
+}, 'Sim, cancelar envio');
+ACT.cancelEsc = el => confirmBox('Cancelar o envio deste questionário? Ele some do app do paciente.', async () => {
+  await q(sb.from('scales').delete().eq('id', el.dataset.id).neq('status', 'respondida')); toast('Envio cancelado: o paciente não vê mais este pedido.'); render();
+}, 'Sim, cancelar envio');
