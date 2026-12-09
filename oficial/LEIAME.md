@@ -255,3 +255,10 @@ Projetos grátis que ficam uma semana sem uso podem ser pausados, e aí é só r
 - Webhook (modo produção, evento "Planos e assinaturas"): https://tjdcaszwgmflmmaiedaj.supabase.co/functions/v1/assinatura
 - Cada cobrança aprovada estende `pago_ate` em 1 mês e entra em `mensalidades` (forma mercadopago). Os avisos são conferidos direto na API do Mercado Pago.
 - Acesso da psicóloga (e da equipe) fica pausado com mais de 5 dias de atraso; pacientes e dados ficam guardados.
+
+## E-mails, backup e domínio (09/12/2026, noite)
+- Resend: domínio paznapsicologia.com.br verificado (região São Paulo). Segredos `RESEND_API_KEY` e `EMAIL_FROM` (nao-responda@paznapsicologia.com.br) no Supabase; login do Supabase Auth envia pelo SMTP do Resend (smtp.resend.com:465, usuário resend).
+- Recebimento: ImprovMX. contato@paznapsicologia.com.br → e-mail do administrador; qualquer outro endereço → Gmail do consultório. MX mx1/mx2.improvmx.com e SPF no Registro.br.
+- Backup: rotina "Backup semanal do banco" (domingo de madrugada), cópia criptografada com `BACKUP_SENHA`, guardada 90 dias em Actions. Segredo `SUPABASE_DB_SENHA` = senha do banco.
+- Rotina "Manter banco ativo": consulta diária para o plano grátis não pausar.
+- Pendente: app do Google (Meet) com a conta do consultório.
