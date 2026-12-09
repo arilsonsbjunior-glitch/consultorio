@@ -31,9 +31,9 @@ alter table settings add column if not exists pix_nome text default '';
 alter table settings add column if not exists pix_cidade text default '';
 insert into settings (id) values (1) on conflict do nothing;
 -- >>> TROQUE AQUI pelo e-mail da psicóloga:
-update settings set owner_email = 'email.da.psicologa@exemplo.com' where id = 1 and owner_email = '';
+update settings set owner_email = 'paznapsicologia@gmail.com' where id = 1 and coalesce(owner_email, '') in ('', 'email.da.psicologa@exemplo.com');
 -- Chave Pix da psicóloga (pode ser trocada depois em Ajustes):
-update settings set pix = 'paznapsicologia@gmail.com' where id = 1 and coalesce(pix, '') = '';
+update settings set pix = 'agdapaz.11@gmail.com' where id = 1 and coalesce(pix, '') in ('', 'paznapsicologia@gmail.com');
 
 -- ---------- Pacientes ----------
 create table if not exists patients (
@@ -416,3 +416,17 @@ alter table salas enable row level security;
 
 -- nome da marca
 update settings set app_nome = 'Paz na Psicologia' where id = 1 and coalesce(app_nome, 'Sereno') = 'Sereno';
+
+-- dados da psicóloga
+update settings set nome = 'Agda Paz', crp = 'CRP 16/10055', cidade = 'Vitória', pix_nome = 'Agda Paz', pix_cidade = 'Vitoria', app_url = 'https://app.paznapsicologia.com.br'
+ where id = 1 and coalesce(nome, '') in ('', 'Dra. Fulana');
+
+-- acesso da API às tabelas (projetos novos do Supabase não concedem sozinhos; as regras RLS continuam protegendo)
+grant usage on schema public to anon, authenticated, service_role;
+grant all on all tables in schema public to anon, authenticated, service_role;
+grant all on all sequences in schema public to anon, authenticated, service_role;
+grant execute on all functions in schema public to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+revoke all on function handle_new_user() from public, anon, authenticated;
