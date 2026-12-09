@@ -609,32 +609,112 @@ FORM.mpSalvar = async d => {
 ACT.mpDesc = () => confirmBox('Os pacientes deixam de conseguir pagar pelo app até você conectar de novo.', async () => { await q(sb.rpc('desconectar_mercadopago')); toast('Mercado Pago desconectado'); render(); }, 'Desconectar');
 
 /* ================= PLATAFORMA (administrador) ================= */
-let platAba = 'pendentes';
+// ===== Painel da plataforma: uma aba por software; dentro, números, pedidos, consultórios e contatos =====
+let platAba = 'visao', platProd = 'psicoterapia';
 ACT.platAba = el => { platAba = el.dataset.v; render(); };
+ACT.platProd = el => { platProd = el.dataset.v; platAba = 'visao'; render(); };
+ACT.platNovoSoft = () => toast('Quando o próximo software existir, ele aparece aqui como uma nova aba.');
+const SIT = {
+  pagante: ['Pagante', 'p-pago', 'Pagou a mensalidade e está em dia'],
+  teste: ['Em teste', 's-teste', 'Nos 30 dias grátis, ainda sem pagamento'],
+  atrasada: ['Atrasada', 'p-vencido', 'Mensalidade vencida e não renovada'],
+  isenta: ['Isenta', 's-isenta', 'Não paga mensalidade (ex.: a Agda)'],
+  bloqueada: ['Bloqueada', 's-bloq', 'Sem acesso; conta como cancelamento']
+};
+const sitTag = s => `<span class="tag ${SIT[s]?.[1] || ''}">${SIT[s]?.[0] || s}</span>`;
+const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+const mesCurto = ym => { const [y, m] = ym.split('-').map(Number); return new Date(y, m - 1, 15).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''); };
+const mesLongo = ym => { const [y, m] = ym.split('-').map(Number); return new Date(y, m - 1, 15).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); };
+function platBarras(serie, campo, fmt, titulo, nota) {
+  const max = Math.max(1, ...serie.map(s => +s[campo] || 0));
+  return `<section class="card plotc"><div class="row" style="justify-content:space-between;align-items:baseline"><h3>${titulo}</h3><span class="sm mut">${nota}</span></div>
+    <div class="barras" role="img" aria-label="${titulo}, últimos 12 meses">${serie.map((s, i) => `<div class="barra${i === serie.length - 1 ? ' atual' : ''}" title="${mesLongo(s.mes)}: ${fmt(+s[campo] || 0)}"><span class="bv">${+s[campo] && (i === serie.length - 1 || +s[campo] === max) ? fmt(+s[campo]) : ''}</span><i style="height:${Math.round((+s[campo] || 0) / max * 100)}%"></i><span class="bm">${mesCurto(s.mes)}</span></div>`).join('')}</div></section>`;
+}
+async function platVisao(m) {
+  const base = m.base_inicio_mes || 0;
+  const churn = base ? m.churn_mes / base : 0;
+  const arpa = m.pagantes ? m.mrr / m.pagantes : (m.produto?.preco || 19.9);
+  const meses3 = (m.serie || []).slice(-3), b3 = meses3.reduce((a, s) => a + (+s.base || 0), 0), c3 = meses3.reduce((a, s) => a + (+s.bloqueios || 0), 0);
+  const churnMedio = b3 ? c3 / b3 : 0;
+  const ltv = churnMedio > 0 ? arpa / churnMedio : null;
+  const novosDelta = m.novos_mes - m.novos_mes_ant;
+  const kpi = (rot, v, sub, dica) => `<div class="kpi" title="${dica}"><span>${rot}</span><div class="v">${v}</div><div class="d">${sub}</div></div>`;
+  const ativos = m.pagantes + m.teste + m.atrasadas + m.isentas;
+  const seg = ['pagante', 'teste', 'atrasada', 'isenta', 'bloqueada'].map(k => [k, { pagante: m.pagantes, teste: m.teste, atrasada: m.atrasadas, isenta: m.isentas, bloqueada: m.bloqueadas }[k]]);
+  const tot = Math.max(1, m.total);
+  const funil = [['Pediram cadastro', m.pedidos_total], ['Foram aprovadas', m.pedidos_aprovados], ['Já pagaram alguma vez', m.conv_convertidas + (m.pagantes && !m.conv_elegiveis ? m.pagantes : 0)], ['Pagantes hoje', m.pagantes]];
+  const fmax = Math.max(1, ...funil.map(f => f[1]));
+  const venc = m.vencendo || [];
+  return `<div class="kpis">
+    ${kpi('Receita recorrente (MRR)', brl(m.mrr), `${brl(m.mrr * 12)} por ano (ARR)`, 'Soma das mensalidades de quem está pagando e em dia')}
+    ${kpi('Assinantes pagantes', m.pagantes, `${m.teste} em teste · ${m.isentas} isenta${m.isentas === 1 ? '' : 's'}`, 'Consultórios que pagaram e estão em dia')}
+    ${kpi('Conversão do teste', pct(m.conv_convertidas, m.conv_elegiveis), m.conv_elegiveis ? `${m.conv_convertidas} de ${m.conv_elegiveis} que terminaram os 30 dias` : 'ninguém terminou o teste ainda', 'De quem já passou dos 30 dias grátis, quantas pagaram')}
+    ${kpi('Cancelamento no mês (churn)', base ? (churn * 100).toFixed(1).replace('.', ',') + '%' : '—', base ? `${m.churn_mes} saíram de ${base} no início do mês` : 'sem base ainda', 'Bloqueados neste mês ÷ assinantes no começo do mês')}
+  </div>
+  <div class="kpis" style="margin-top:12px">
+    ${kpi('Recebido neste mês', brl(m.recebido_mes), `${brl(m.recebido_total)} desde o início`, 'Mensalidades registradas neste mês')}
+    ${kpi('Ticket médio (ARPA)', brl(arpa), 'por assinante por mês', 'MRR ÷ pagantes')}
+    ${kpi('Valor por cliente (LTV)', ltv ? brl(ltv) : '—', ltv ? 'estimado pelo churn dos últimos 3 meses' : 'aparece quando houver cancelamentos', 'Ticket médio ÷ churn médio mensal')}
+    ${kpi('Novos consultórios', m.novos_mes, `${novosDelta >= 0 ? '+' : ''}${novosDelta} em relação ao mês passado`, 'Consultórios criados neste mês')}
+  </div>
+  <div class="platg">
+    ${platBarras(m.serie || [], 'receita', v => brl(v).replace('R$ ', 'R$'), 'Mensalidades recebidas', 'últimos 12 meses')}
+    ${platBarras(m.serie || [], 'novos', v => String(v), 'Novos consultórios', 'últimos 12 meses')}
+  </div>
+  <div class="platg">
+    <section class="card plotc"><h3>Situação dos ${m.total} consultório${m.total === 1 ? '' : 's'}</h3>
+      <div class="segbar" role="img" aria-label="Distribuição por situação">${seg.filter(s => s[1]).map(([k, n]) => `<i class="sg-${k}" style="flex:${n}" title="${SIT[k][0]}: ${n} (${pct(n, tot)})"></i>`).join('')}</div>
+      <ul class="seglg">${seg.map(([k, n]) => `<li title="${SIT[k][2]}"><i class="sg-${k}"></i><span>${SIT[k][0]}</span><b>${n}</b><span class="mut">${pct(n, tot)}</span></li>`).join('')}</ul>
+      <p class="sm mut" style="margin:10px 0 0">${m.em_uso} de ${ativos} com acesso liberado atenderam alguém pelo app nos últimos 30 dias.</p></section>
+    <section class="card plotc"><h3>Do pedido ao pagamento</h3>
+      <div class="funil">${funil.map(([t, n]) => `<div><span>${t}</span><div class="fb"><i style="width:${Math.max(2, Math.round(n / fmax * 100))}%"></i></div><b>${n}</b></div>`).join('')}</div>
+      <p class="sm mut" style="margin:10px 0 0">${m.pedidos_pendentes ? `<a href="#" data-a="platAba" data-v="pendentes">${m.pedidos_pendentes} pedido${m.pedidos_pendentes === 1 ? '' : 's'} esperando sua análise →</a>` : 'Nenhum pedido esperando análise.'} · ${m.pedidos_30d} pedido${m.pedidos_30d === 1 ? '' : 's'} nos últimos 30 dias · ${m.contatos} contato${m.contatos === 1 ? '' : 's'} para novidades</p></section>
+  </div>
+  <div class="platg">
+    <section class="card plotc"><h3>Precisa de atenção</h3>
+      ${venc.length ? `<table class="stack"><tbody>${venc.map(v => `<tr><td class="nw"><b>${esc(v.nome)}</b></td><td>${sitTag(v.sit === 'atrasada' ? 'atrasada' : v.sit)}</td><td class="nw">${v.sit === 'atrasada' ? 'venceu' : 'vence'} ${fData(v.pago_ate + 'T12:00')}</td><td class="n"><button class="sm" data-a="platMes" data-id="${v.id}" data-nome="${esc(v.nome)}">Registrar mês pago</button></td></tr>`).join('')}</tbody></table>`
+        : '<p class="mut" style="margin:0">Ninguém vencendo nos próximos 7 dias nem atrasado.</p>'}</section>
+    <section class="card plotc"><h3>Psicólogas por estado</h3>
+      ${(m.por_uf || []).length ? `<div class="funil">${m.por_uf.slice(0, 8).map(u => `<div><span>${esc(u.uf)}</span><div class="fb"><i style="width:${Math.round(u.n / m.por_uf[0].n * 100)}%"></i></div><b>${u.n}</b></div>`).join('')}</div>` : '<p class="mut" style="margin:0">Aparece depois das primeiras aprovações.</p>'}</section>
+  </div>
+  <details class="card platglos"><summary>O que cada número quer dizer</summary><dl>
+    <dt>MRR e ARR</dt><dd>Quanto entra por mês (e por ano) se todo mundo que está pagando continuar. É o número principal de quem vende assinatura.</dd>
+    <dt>Conversão do teste</dt><dd>Das psicólogas que já passaram dos 30 dias grátis, quantas pagaram. Abaixo de uns 20% costuma indicar que o começo de uso (cadastro, primeiros pacientes) está difícil.</dd>
+    <dt>Churn</dt><dd>Quantos assinantes saíram no mês, em proporção a quantos havia no começo. Em softwares para pequenos negócios, até uns 3% a 5% ao mês é considerado saudável.</dd>
+    <dt>Ticket médio e LTV</dt><dd>Ticket médio é quanto cada assinante paga por mês. LTV é quanto uma psicóloga deve pagar no total enquanto fica (ticket ÷ churn). Serve para saber quanto vale gastar para conquistar cada nova assinante.</dd>
+    <dt>Em uso</dt><dd>Quem atendeu pelo menos uma sessão pelo app em 30 dias. Quem paga e não usa tende a cancelar. Você vê só a contagem, nunca os pacientes.</dd>
+  </dl></details>`;
+}
 VIEWS.plataforma = async () => {
-  const [cads, clis] = await Promise.all([
+  const prods = await q(sb.from('produtos').select('*').eq('ativo', true).order('ordem'));
+  if (!prods.find(p => p.id === platProd) && prods[0]) platProd = prods[0].id;
+  const prod = prods.find(p => p.id === platProd) || { id: platProd, nome: 'Gestão Psicoterapia' };
+  const [cads, clis, m] = await Promise.all([
     q(sb.from('cadastros_psi').select('*').order('created_at', { ascending: false })),
-    q(sb.from('clinicas').select('*').order('created_at', { ascending: false }))
+    q(sb.rpc('plataforma_consultorios', { p_produto: platProd })),
+    q(sb.rpc('plataforma_metricas', { p_produto: platProd }))
   ]);
   const pend = cads.filter(c => c.status === 'pendente'), contatos = cads.filter(c => c.aceita_novidades);
-  const ab = (v, t, n) => `<button class="${platAba === v ? 'on' : ''}" data-a="platAba" data-v="${v}">${t}<i class="cnt ${v === 'pendentes' && n ? 'bad' : ''}">${n}</i></button>`;
-  const cfp = c => `https://cadastro.cfp.org.br/`;
+  const ab = (v, t, n) => `<button class="${platAba === v ? 'on' : ''}" data-a="platAba" data-v="${v}">${t}${n == null ? '' : `<i class="cnt ${v === 'pendentes' && n ? 'bad' : ''}">${n}</i>`}</button>`;
   let corpo = '';
+  if (platAba === 'visao') corpo = await platVisao(m);
   if (platAba === 'pendentes') corpo = pend.length ? `<div class="cards">${pend.map(c => `<div class="pcard"><span class="pci">!</span><b>${esc(c.nome)}</b><span class="sm mut">CRP ${esc(c.crp)} · ${esc(c.uf)}${c.cidade ? ' · ' + esc(c.cidade) : ''}</span>
       <span class="sm">${esc(c.email)}${c.telefone ? ' · ' + esc(c.telefone) : ''}</span><span class="sm mut">Pediu em ${fData(c.created_at)}</span>
-      <span class="row" style="gap:6px;margin-top:8px"><a class="btn sm" href="${cfp(c)}" target="_blank" rel="noopener">Conferir no CFP ↗</a><button class="sm vinho" data-a="platAprovar" data-id="${c.id}" data-email="${esc(c.email)}" data-nome="${esc(c.nome)}">Aprovar</button><button class="sm ghost danger" data-a="platRecusar" data-id="${c.id}">Recusar</button></span></div>`).join('')}</div>`
+      <span class="row" style="gap:6px;margin-top:8px"><a class="btn sm" href="https://cadastro.cfp.org.br/" target="_blank" rel="noopener">Conferir no CFP ↗</a><button class="sm vinho" data-a="platAprovar" data-id="${c.id}" data-email="${esc(c.email)}" data-nome="${esc(c.nome)}">Aprovar</button><button class="sm ghost danger" data-a="platRecusar" data-id="${c.id}">Recusar</button></span></div>`).join('')}</div>`
     : '<div class="empty">Nenhum pedido aguardando.</div>';
-  if (platAba === 'consultorios') corpo = `<section class="card agtab"><table class="stack"><thead><tr><th>Psicóloga</th><th>Desde</th><th>Plano</th><th>Mensalidade paga até</th><th>Acesso</th><th class="n"></th></tr></thead><tbody>${clis.map(c => {
-      const venc = !c.isento && c.pago_ate && D(c.pago_ate + 'T23:59') < new Date();
-      return `<tr><td><b>${esc(c.nome)}</b></td><td>${fData(c.created_at)}</td><td>${c.isento ? '<span class="tag">isenta</span>' : `${brl(c.valor_mensal || 19.9)}/mês`}</td>
-      <td>${c.isento ? '—' : c.pago_ate ? `<span class="${venc ? 'p-vencido' : ''}">${fData(c.pago_ate + 'T12:00')}${venc ? ' · vencida' : ''}</span>` : '—'}</td>
-      <td>${c.status === 'ativa' ? '<span class="tag p-pago">liberado</span>' : '<span class="tag p-vencido">bloqueado</span>'}</td>
-      <td class="n"><span class="row" style="justify-content:flex-end;gap:6px">${c.isento ? '' : `<button class="sm" data-a="platMes" data-id="${c.id}" data-nome="${esc(c.nome)}">Registrar mês pago</button>`}<button class="sm ${c.status === 'ativa' ? 'ghost danger' : 'vinho'}" data-a="platBloq" data-id="${c.id}" data-v="${c.status === 'ativa' ? 1 : 0}">${c.status === 'ativa' ? 'Bloquear' : 'Liberar'}</button><button class="sm ghost" data-a="platIsento" data-id="${c.id}" data-v="${c.isento ? 0 : 1}">${c.isento ? 'Cobrar mensalidade' : 'Isentar'}</button></span></td></tr>`; }).join('')}</tbody></table></section>`;
+  if (platAba === 'consultorios') corpo = `<section class="card agtab"><table class="stack"><thead><tr><th>Psicóloga</th><th>Desde</th><th>Situação</th><th>Paga até</th><th class="n">Já pagou</th><th class="n">Sessões 30 dias</th><th class="n"></th></tr></thead><tbody>${clis.map(c => `<tr>
+      <td><b>${esc(c.nome)}</b>${c.crp ? `<br><span class="sm mut">CRP ${esc(c.crp)}${c.cidade ? ' · ' + esc(c.cidade) : ''}${c.uf ? '/' + esc(c.uf) : ''}</span>` : ''}</td>
+      <td class="nw">${fData(c.created_at)}</td><td>${sitTag(c.situacao)}</td>
+      <td class="nw">${c.isento ? '—' : c.pago_ate ? fData(c.pago_ate + 'T12:00') : '—'}</td>
+      <td class="n nw">${c.meses_pagos ? `${brl(c.total_pago)}<br><span class="sm mut">${c.meses_pagos} ${c.meses_pagos == 1 ? 'mês' : 'meses'}</span>` : '—'}</td>
+      <td class="n">${c.sessoes_30d}</td>
+      <td class="n"><span class="row" style="justify-content:flex-end;gap:6px">${c.isento ? '' : `<button class="sm" data-a="platMes" data-id="${c.id}" data-nome="${esc(c.nome)}">Registrar mês pago</button>`}<button class="sm ${c.status === 'ativa' ? 'ghost danger' : 'vinho'}" data-a="platBloq" data-id="${c.id}" data-v="${c.status === 'ativa' ? 1 : 0}">${c.status === 'ativa' ? 'Bloquear' : 'Liberar'}</button><button class="sm ghost" data-a="platIsento" data-id="${c.id}" data-v="${c.isento ? 0 : 1}">${c.isento ? 'Cobrar mensalidade' : 'Isentar'}</button></span></td></tr>`).join('') || '<tr><td colspan="7" class="mut">Nenhum consultório ainda.</td></tr>'}</tbody></table></section>`;
   if (platAba === 'contatos') corpo = `<div class="row" style="margin-bottom:12px"><button class="sm" data-a="platCsv">Baixar lista (CSV)</button><span class="sm mut">Só quem marcou que aceita receber novidades.</span></div>
     <section class="card agtab"><table class="stack"><thead><tr><th>Nome</th><th>E-mail</th><th>Telefone</th><th>CRP</th><th>Cidade</th><th>Situação</th></tr></thead><tbody>${contatos.map(c => `<tr><td>${esc(c.nome)}</td><td>${esc(c.email)}</td><td>${esc(c.telefone || '')}</td><td class="nw">${esc(c.crp)} · ${esc(c.uf)}</td><td>${esc(c.cidade || '')}</td><td>${esc(c.status)}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">Ninguém ainda.</td></tr>'}</tbody></table></section>`;
   return `<div class="top"><h1>Plataforma</h1></div>
-  <p class="mut" style="margin:0">Psicólogas que pediram acesso, consultórios (com a mensalidade de cada um) e a lista de contatos. Você libera e bloqueia o acesso; não vê pacientes nem prontuários de ninguém.</p>
-  <nav class="ftabs" role="tablist" style="margin:6px 0 4px">${ab('pendentes', 'Pedidos de cadastro', pend.length)}${ab('consultorios', 'Consultórios', clis.length)}${ab('contatos', 'Contatos', contatos.length)}</nav>${corpo}`;
+  <nav class="softabs" aria-label="Softwares">${prods.map(p => `<button class="${p.id === platProd ? 'on' : ''}" data-a="platProd" data-v="${p.id}"><b>${esc(p.nome)}</b><span>${brl(p.preco)}/mês · ${p.dias_teste} dias grátis</span></button>`).join('')}<button class="novo" data-a="platNovoSoft"><b>+ Próximo software</b><span>em breve</span></button></nav>
+  <nav class="ftabs" role="tablist" style="margin:2px 0 4px">${ab('visao', 'Visão geral')}${ab('pendentes', 'Pedidos de cadastro', pend.length)}${ab('consultorios', 'Consultórios', clis.length)}${ab('contatos', 'Contatos', contatos.length)}</nav>
+  <p class="sm mut" style="margin:0">${esc(prod.nome)} · você libera e bloqueia o acesso e acompanha os números. Pacientes e prontuários não aparecem aqui.</p>${corpo}`;
 };
 ACT.platAprovar = el => confirmBox(`Aprovar <b>${esc(el.dataset.nome)}</b>? Confira antes o CRP no Cadastro Nacional do CFP. Ela recebe por e-mail o link para entrar.`, async () => {
   await q(sb.rpc('aprovar_cadastro_psi', { cad: el.dataset.id }));

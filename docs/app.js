@@ -82,7 +82,7 @@ function showLogin(msg) {
    <h1>${pro ? 'Entrar' : 'Olá!'}</h1><p class="mut" style="margin:0 0 18px">${window.DEMO ? 'Versão de teste: entra direto, sem senha.' : (pro ? 'Digite seu e-mail profissional. Enviaremos um link de acesso, sem senha.' : 'Digite o e-mail que você informou à sua psicóloga. Enviaremos um link de acesso, sem senha.')}</p>
    ${msg ? `<div class="banner warn" style="margin-bottom:14px">${esc(msg)}</div>` : ''}
    <form data-f="login" class="list"><label>E-mail<input type="email" name="email" autocomplete="email" required value="${window.DEMO ? demoEmail : ''}"></label>
-   ${window.DEMO && pro ? '<label>Entrar como<select name="papel"><option value="psi">Psicóloga</option><option value="sec">Secretária</option></select></label>' : ''}
+   ${window.DEMO && pro ? '<label>Entrar como<select name="papel"><option value="psi">Psicóloga</option><option value="sec">Secretária</option><option value="adm">Administração (plataforma)</option></select></label>' : ''}
    <button class="pri">${window.DEMO ? 'Entrar' : 'Receber link de acesso'}</button></form>
    ${pro ? `<p class="sm" style="margin:22px 0 0">É psicóloga e ainda não tem acesso? <a href="#" data-a="cadPsi">Cadastre-se</a></p>` : ''}`);
 }
