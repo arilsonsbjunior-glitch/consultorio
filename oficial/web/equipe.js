@@ -505,3 +505,22 @@ ACT.exportAll = async () => {
   download(`backup-consultorio-${ymd(new Date())}.json`, JSON.stringify(out, null, 2), 'application/json');
   toast('Backup baixado. Guarde em local seguro.');
 };
+
+/* Agendamentos: lista simples das próximas sessões, com acesso rápido à sala.
+   A psicóloga entra quando quiser; o paciente só 15 min antes e com o pagamento confirmado. */
+VIEWS.agendamentos = async () => {
+  const desde = new Date(Date.now() - 60 * 60000), ate = addDays(new Date(), 30);
+  const ss = await q(sb.from('sessions').select('id,inicio,dur,modo,valor,status,pago,pag_metodo,tipo,patient_id, patients(nome,nome_social)').eq('tipo', 'sessao').not('status', 'in', '(cancelada,remarcada)').gte('inicio', desde.toISOString()).lte('inicio', ate.toISOString()).order('inicio'));
+  const hoje = ymd(new Date()), amanha = ymd(addDays(new Date(), 1)), dias = {};
+  ss.forEach(s => (dias[ymd(D(s.inicio))] = dias[ymd(D(s.inicio))] || []).push(s));
+  const titulo = k => k === hoje ? 'Hoje' : k === amanha ? 'Amanhã' : D(k + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const item = s => {
+    const liberada = s.pago || s.pag_metodo === 'isento', online = s.modo !== 'presencial';
+    const estado = online ? (liberada ? '<span class="tag p-pago">sala liberada</span>' : '<span class="tag p-aberto">sala não liberada · aguardando pagamento</span>')
+      : `<span class="tag">presencial</span>${liberada ? '<span class="tag p-pago">pago</span>' : '<span class="tag p-aberto">aguardando pagamento</span>'}`;
+    return `<div class="agi click" data-a="openSession" data-id="${s.id}"><span class="agh num">${hm(D(s.inicio))}</span><span class="agn"><b>${esc(s.patients?.nome_social || s.patients?.nome || '')}</b><span class="mut sm">${s.dur || 50} min · ${online ? 'online' : 'presencial'}</span></span><span class="age">${estado}</span>${online ? `<button class="sm${liberada ? ' vinho' : ''}" data-a="goRoom" data-id="${s.id}">Entrar na sala</button>` : '<span class="agsp"></span>'}</div>`;
+  };
+  return `<div class="top"><h1>Agendamentos</h1><a class="btn" href="#agenda">Ver na agenda</a></div>
+  <p class="mut" style="margin:0">Você entra na sala quando quiser. O paciente só consegue entrar 15 minutos antes, e se o pagamento estiver confirmado.</p>
+  ${Object.keys(dias).length ? `<section class="card agd">${Object.keys(dias).map(k => `<h2>${titulo(k)}</h2>${dias[k].map(item).join('')}`).join('')}</section>` : '<div class="empty">Nenhuma sessão marcada nos próximos 30 dias.</div>'}`;
+};

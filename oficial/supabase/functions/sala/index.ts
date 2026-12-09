@@ -63,6 +63,9 @@ const GCAL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 // Online: o evento já nasce com link do Meet (só a psicóloga vê).
 // convidar=true (sessão paga): o paciente entra como convidado e recebe o convite do Google.
 async function garantirEvento(s: Any, pac: Any, convidar: boolean, tk?: string | null): Promise<string | null> {
+  // Regra da Agda: o paciente nunca recebe o convite do Google com o link; ele só vê o link pelo app,
+  // 15 minutos antes e com o pagamento confirmado. Cada sessão tem a sua própria sala do Meet.
+  convidar = false;
   const { data: ex } = await admin.from("salas").select("*").eq("session_id", s.id).maybeSingle();
   tk = tk ?? await gToken();
   const H = { Authorization: `Bearer ${tk}`, "Content-Type": "application/json" };

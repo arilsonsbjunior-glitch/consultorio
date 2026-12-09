@@ -486,3 +486,17 @@ input,select,textarea{border-radius:var(--r2);background:#fff;font-weight:400}
 .presumo>div{display:grid;gap:3px;align-content:start;justify-items:start}.presumo b{font-size:18px;font-weight:600}
 .ptit{font-size:14px!important;font-weight:600;margin:22px 0 4px!important;color:var(--mut)}
 @media(max-width:760px){.presumo{grid-template-columns:1fr}}
+/* agendamentos */
+.agd{padding:6px 0!important}
+.agd h2{font-size:14px;font-weight:600;padding:12px 18px 6px;text-transform:capitalize;color:var(--mut)}
+.agi{display:grid;grid-template-columns:64px minmax(0,1fr) auto 128px;gap:14px;align-items:center;padding:12px 18px;border-top:1px solid var(--line);cursor:pointer}
+.agi:hover{background:var(--soft)}
+.agh{font-size:16px;font-weight:600}
+.agn{display:grid}.agn b{font-weight:600}
+.age{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.agi>button{justify-self:end}
+@media(max-width:760px){.agi{grid-template-columns:52px minmax(0,1fr);row-gap:8px}.age{grid-column:2;justify-content:flex-start}.agi>button,.agsp{grid-column:2;justify-self:start}}
+.agd h2{text-transform:none;border-top:1px solid var(--line);background:var(--soft);padding:9px 18px}
+.agd h2:first-child{border-top:0}
+.agd h2::first-letter{text-transform:uppercase}
+.agd{padding:0!important;overflow:hidden}

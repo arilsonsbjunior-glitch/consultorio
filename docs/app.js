@@ -1,6 +1,7 @@
 'use strict';
 /* ===== Inicialização, login, navegação e sala de vídeo ===== */
 const ICON = {
+  agendamentos: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
   painel: '<path d="M4 13h6V4H4zm10 7h6V11h-6zM4 20h6v-4H4zm10-11h6V4h-6z"/>',
   agenda: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4"/>',
   pacientes: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6m1-12a3 3 0 0 1 0 6m3 6c0-3-1-5-3-5.5"/>',
@@ -17,13 +18,13 @@ const ICON = {
 // é só acrescentar ['empresas', 'Empresas'] no grupo Atendimento.
 const NAV = {
   // Ajustes volta para o menu depois (a tela continua existindo).
-  psicologo: [['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro']],
-  secretaria: [['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro']],
+  psicologo: [['agenda', 'Agenda'], ['agendamentos', 'Agendamentos'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro']],
+  secretaria: [['agenda', 'Agenda'], ['agendamentos', 'Agendamentos'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro']],
   paciente: [['inicio', 'Início'], ['sessoes', 'Agendar'], ['pagamentos', 'Pagamentos', 'Pagar'], ['humor', 'Diário', 'Diário']]
 };
 const ALLOW = {
-  psicologo: ['painel', 'agenda', 'pacientes', 'paciente', 'financeiro', 'ajustes', 'sala'],
-  secretaria: ['painel', 'agenda', 'pacientes', 'paciente', 'financeiro', 'ajustes'],
+  psicologo: ['painel', 'agenda', 'agendamentos', 'pacientes', 'paciente', 'financeiro', 'ajustes', 'sala'],
+  secretaria: ['painel', 'agenda', 'agendamentos', 'pacientes', 'paciente', 'financeiro', 'ajustes'],
   paciente: ['inicio', 'sessoes', 'pagamentos', 'humor', 'formularios', 'documentos', 'sala']
 };
 
@@ -132,7 +133,7 @@ async function render() {
   const n = ++renderN;
   const r = route(), i = r.indexOf('-'), name = i > 0 ? r.slice(0, i) : r, arg = i > 0 ? r.slice(i + 1) : '';
   const view = ALLOW[ME.role].includes(name) && VIEWS[name] ? name : (isStaff() ? 'agenda' : 'inicio');
-  const navBase = view === 'paciente' ? 'pacientes' : view === 'sala' ? (isStaff() ? 'agenda' : 'sessoes') : view;
+  const navBase = view === 'paciente' ? 'pacientes' : view === 'sala' ? (isStaff() ? 'agendamentos' : 'sessoes') : view;
   $$('.nav a').forEach(a => a.classList.toggle('on', a.dataset.k === navBase));
   if (/status=approved|collection_status=approved/.test(location.hash)) toast('Pagamento recebido! A confirmação aparece em instantes.');
   AFTER = [];
@@ -152,7 +153,7 @@ window.addEventListener('hashchange', () => { closeModal(); render(); window.scr
 
 /* ---------- sala de vídeo ---------- */
 VIEWS.sala = async sid => {
-  const back = isStaff() ? '#agenda' : '#inicio';
+  const back = isStaff() ? '#agendamentos' : '#inicio';
   const [r, s] = await Promise.all([fn('sala', { session_id: sid }), q(sb.from('sessions').select('id,patient_id,inicio,dur,modo,valor, patients(nome)').eq('id', sid).single())]);
   const titulo = isStaff() ? `Sessão com ${esc(first(s.patients?.nome))}` : 'Sua sessão';
   if (r.bloqueado) {
