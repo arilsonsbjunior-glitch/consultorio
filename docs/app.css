@@ -823,3 +823,12 @@ div.pcard{cursor:default}div.pcard:hover{border-color:var(--line)}
 @media(max-width:860px){.platg{grid-template-columns:1fr}.funil>div{grid-template-columns:120px 1fr 32px}.platglos dl{grid-template-columns:1fr}.softabs button{min-width:0;flex:1}}
 .plotc table{width:100%;table-layout:auto}.plotc table td{padding-left:8px;padding-right:8px}.plotc table td:first-child{padding-left:0}.plotc table td:last-child{padding-right:0}
 @media(max-width:760px){.ftabs{display:flex!important;flex-wrap:wrap;gap:6px 16px}.ftabs button{white-space:nowrap;flex:none}}
+/* ===== Termos ===== */
+.termos-docs{display:grid;gap:10px}
+.termos-docs a{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:14px 16px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);text-decoration:none}
+.termos-docs a:hover{border-color:var(--vinho);background:var(--vinhoL)}
+.termos-docs a span{grid-column:1;font-size:13px;color:var(--mut)}
+.termos-docs a i{grid-row:1/3;grid-column:2;align-self:center;font-style:normal;color:var(--vinho)}
+.banner.ok{background:#e7f7ef;border-color:#bfe6d1;color:#14532d}
+.autoap{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:16px 20px}
+.autoap>div{display:grid;gap:3px}

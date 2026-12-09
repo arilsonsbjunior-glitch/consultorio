@@ -689,19 +689,21 @@ VIEWS.plataforma = async () => {
   const prods = await q(sb.from('produtos').select('*').eq('ativo', true).order('ordem'));
   if (!prods.find(p => p.id === platProd) && prods[0]) platProd = prods[0].id;
   const prod = prods.find(p => p.id === platProd) || { id: platProd, nome: 'Gestão Psicoterapia' };
-  const [cads, clis, m] = await Promise.all([
+  const [cads, clis, m, cfgP] = await Promise.all([
     q(sb.from('cadastros_psi').select('*').order('created_at', { ascending: false })),
     q(sb.rpc('plataforma_consultorios', { p_produto: platProd })),
-    q(sb.rpc('plataforma_metricas', { p_produto: platProd }))
+    q(sb.rpc('plataforma_metricas', { p_produto: platProd })),
+    q(sb.from('plataforma_config').select('*').maybeSingle())
   ]);
   const pend = cads.filter(c => c.status === 'pendente'), contatos = cads.filter(c => c.aceita_novidades);
   const ab = (v, t, n) => `<button class="${platAba === v ? 'on' : ''}" data-a="platAba" data-v="${v}">${t}${n == null ? '' : `<i class="cnt ${v === 'pendentes' && n ? 'bad' : ''}">${n}</i>`}</button>`;
   let corpo = '';
   if (platAba === 'visao') corpo = await platVisao(m);
-  if (platAba === 'pendentes') corpo = pend.length ? `<div class="cards">${pend.map(c => `<div class="pcard"><span class="pci">!</span><b>${esc(c.nome)}</b><span class="sm mut">CRP ${esc(c.crp)} · ${esc(c.uf)}${c.cidade ? ' · ' + esc(c.cidade) : ''}</span>
-      <span class="sm">${esc(c.email)}${c.telefone ? ' · ' + esc(c.telefone) : ''}</span><span class="sm mut">Pediu em ${fData(c.created_at)}</span>
-      <span class="row" style="gap:6px;margin-top:8px"><a class="btn sm" href="https://cadastro.cfp.org.br/" target="_blank" rel="noopener">Conferir no CFP ↗</a><button class="sm vinho" data-a="platAprovar" data-id="${c.id}" data-email="${esc(c.email)}" data-nome="${esc(c.nome)}">Aprovar</button><button class="sm ghost danger" data-a="platRecusar" data-id="${c.id}">Recusar</button></span></div>`).join('')}</div>`
-    : '<div class="empty">Nenhum pedido aguardando.</div>';
+  if (platAba === 'pendentes') corpo = platAuto(cads, cfgP) + (pend.length ? `<section class="card agtab" style="margin-top:12px"><table class="stack"><thead><tr><th>Aguardando você</th><th>CRP</th><th>Pediu em</th><th class="n"></th></tr></thead><tbody>${pend.map(c => `<tr>
+      <td><b>${esc(c.nome)}</b><br><span class="sm mut">${esc(c.email)}${c.telefone ? ' · ' + esc(c.telefone) : ''}${c.cidade ? ' · ' + esc(c.cidade) : ''}</span>${c.alerta ? `<br><span class="sm p-vencido">⚠ ${esc(c.alerta)}</span>` : ''}</td>
+      <td class="nw">${esc(c.crp)} · ${esc(c.uf)}</td><td class="nw">${fData(c.created_at)}</td>
+      <td class="n"><span class="row" style="justify-content:flex-end;gap:6px;flex-wrap:nowrap"><a class="btn sm" href="https://cadastro.cfp.org.br/" target="_blank" rel="noopener">Conferir ↗</a><button class="sm vinho" data-a="platAprovar" data-id="${c.id}" data-email="${esc(c.email)}" data-nome="${esc(c.nome)}">Aprovar</button><button class="sm ghost danger" data-a="platRecusar" data-id="${c.id}">Recusar</button></span></td></tr>`).join('')}</tbody></table></section>`
+    : '<div class="empty">Nenhum pedido aguardando. Com o CRP ativo, a aprovação é automática.</div>');
   if (platAba === 'consultorios') corpo = `<section class="card agtab"><table class="stack"><thead><tr><th>Psicóloga</th><th>Desde</th><th>Situação</th><th>Paga até</th><th class="n">Já pagou</th><th class="n">Sessões 30 dias</th><th class="n"></th></tr></thead><tbody>${clis.map(c => `<tr>
       <td><b>${esc(c.nome)}</b>${c.crp ? `<br><span class="sm mut">CRP ${esc(c.crp)}${c.cidade ? ' · ' + esc(c.cidade) : ''}${c.uf ? '/' + esc(c.uf) : ''}</span>` : ''}</td>
       <td class="nw">${fData(c.created_at)}</td><td>${sitTag(c.situacao)}</td>
@@ -716,6 +718,14 @@ VIEWS.plataforma = async () => {
   <nav class="ftabs" role="tablist" style="margin:2px 0 4px">${ab('visao', 'Visão geral')}${ab('pendentes', 'Pedidos de cadastro', pend.length)}${ab('consultorios', 'Consultórios', clis.length)}${ab('contatos', 'Contatos', contatos.length)}</nav>
   <p class="sm mut" style="margin:0">${esc(prod.nome)} · você libera e bloqueia o acesso e acompanha os números. Pacientes e prontuários não aparecem aqui.</p>${corpo}`;
 };
+function platAuto(cads, cfg) {
+  const semConf = cads.filter(c => c.status === 'aprovado' && !c.crp_conferido);
+  return `<section class="card autoap"><div><b>Aprovação automática ${cfg?.auto_aprovar ? 'ligada' : 'desligada'}</b><span class="sm mut">${cfg?.auto_aprovar ? 'Quem informa um CRP ativo no Conselho entra na hora, com 30 dias grátis. Só caem aqui os casos que precisam de você.' : 'Todo cadastro espera a sua aprovação.'}</span></div>
+    <button class="sm ${cfg?.auto_aprovar ? 'ghost' : 'vinho'}" data-a="platAutoTog" data-v="${cfg?.auto_aprovar ? 0 : 1}">${cfg?.auto_aprovar ? 'Desligar' : 'Ligar'}</button></section>
+    ${semConf.length ? `<section class="card agtab" style="margin-top:12px"><table class="stack"><thead><tr><th>Liberadas sem confirmação do Conselho</th><th>CRP</th><th class="n"></th></tr></thead><tbody>${semConf.map(c => `<tr><td><b>${esc(c.nome)}</b><br><span class="sm mut">${esc(c.email)}</span></td><td class="nw">${esc(c.crp)} · ${esc(c.uf)}</td><td class="n"><span class="row" style="justify-content:flex-end;gap:6px"><a class="btn sm" href="https://cadastro.cfp.org.br/" target="_blank" rel="noopener">Conferir ↗</a><button class="sm" data-a="platConf" data-id="${c.id}">Está certo</button></span></td></tr>`).join('')}</tbody></table></section>` : ''}`;
+}
+ACT.platAutoTog = async el => { await q(sb.rpc('definir_auto_aprovacao', { ligar: el.dataset.v === '1' })); render(); };
+ACT.platConf = async el => { await q(sb.rpc('marcar_crp_conferido', { cad: el.dataset.id })); toast('Marcado como conferido'); render(); };
 ACT.platAprovar = el => confirmBox(`Aprovar <b>${esc(el.dataset.nome)}</b>? Confira antes o CRP no Cadastro Nacional do CFP. Ela recebe por e-mail o link para entrar.`, async () => {
   await q(sb.rpc('aprovar_cadastro_psi', { cad: el.dataset.id }));
   const { error } = await sb.auth.signInWithOtp({ email: el.dataset.email, options: { emailRedirectTo: appBase(), shouldCreateUser: true } });

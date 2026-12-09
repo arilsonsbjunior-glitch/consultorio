@@ -91,23 +91,44 @@ const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', '
 ACT.cadPsi = () => loginShell(`
    <button class="sm" data-a="loginTipo" data-t="pro" style="margin-bottom:18px">← Voltar</button>
    <div class="lbrand">${esc(INFO.app_nome || 'Paz na Psicologia')} · Cadastro de psicóloga</div>
-   <h1>Cadastre-se</h1><p class="mut" style="margin:0 0 10px">Plataforma exclusiva para <b>psicoterapia</b>: agenda, pacientes, prontuário, pagamento das sessões e sala online. Mensalidade de R$ 19,90, com os primeiros 30 dias por nossa conta.</p><p class="mut" style="margin:0 0 18px">Conferimos o seu CRP no Cadastro Nacional do Conselho Federal de Psicologia. Assim que o cadastro for aprovado, você recebe por e-mail o link para entrar.</p>
+   <h1>Cadastre-se</h1><p class="mut" style="margin:0 0 10px">Plataforma exclusiva para <b>psicoterapia</b>: agenda, pacientes, prontuário, pagamento das sessões e sala online. Mensalidade de R$ 19,90, com os primeiros 30 dias por nossa conta.</p><p class="mut" style="margin:0 0 18px">Conferimos o seu CRP automaticamente no Cadastro Nacional do Conselho Federal de Psicologia. Com o registro ativo, o acesso é liberado na hora e o link para entrar chega no seu e-mail.</p>
    <form data-f="cadPsi" class="list">
     <label>Nome completo<input name="nome" required autocomplete="name"></label>
     <label>E-mail profissional<input type="email" name="email" required autocomplete="email"></label>
     <div class="row" style="flex-wrap:nowrap;gap:10px"><label class="grow">CRP (região/número)<input name="crp" required placeholder="06/123456" inputmode="numeric"></label><label style="width:110px">UF<select name="uf" required><option value=""></option>${UFS.map(u => `<option>${u}</option>`).join('')}</select></label></div>
     <label>WhatsApp<input name="telefone" type="tel" autocomplete="tel" placeholder="(27) 99999-9999"></label>
     <label>Cidade<input name="cidade" autocomplete="address-level2"></label>
-    <label class="chk"><input type="checkbox" name="aceita" checked> Aceito receber novidades e ofertas da plataforma por e-mail e WhatsApp (você pode sair quando quiser)</label>
+    <label class="chk"><input type="checkbox" name="aceita"> Aceito receber novidades e ofertas da plataforma por e-mail e WhatsApp (você pode sair quando quiser)</label>
     <label class="chk"><input type="checkbox" name="decl" required> Declaro que sou psicóloga(o) com registro ativo no CRP e que vou usar a plataforma para atendimentos de psicoterapia</label>
+    <label class="chk"><input type="checkbox" name="termos" required> <span>Li e aceito os <a href="termos.html" target="_blank" rel="noopener">Termos de Uso</a> e a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a></span></label>
     <button class="pri">Enviar cadastro</button>
     <p class="sm mut" style="margin:6px 0 0">Seus dados são tratados conforme a <a href="privacidade.html">política de privacidade</a>.</p>
    </form>`);
 FORM.cadPsi = async (d, f) => {
   if (window.DEMO) { f.outerHTML = '<div class="banner">Versão de teste: o cadastro não é enviado.</div>'; return; }
-  await q(sb.rpc('pedir_cadastro_psi', { p_nome: d.nome, p_email: d.email, p_crp: d.crp, p_uf: d.uf, p_telefone: d.telefone || '', p_cidade: d.cidade || '', p_aceita: !!d.aceita }));
-  f.outerHTML = `<div class="banner">Recebemos seu cadastro, <b>${esc(String(d.nome).split(' ')[0])}</b>! Vamos conferir o CRP ${esc(d.crp)} no Conselho e avisar em <b>${esc(d.email)}</b> assim que estiver aprovado.</div>`;
+  const r = await fn('cadastro-psi', { nome: d.nome, email: d.email, crp: d.crp, uf: d.uf, telefone: d.telefone || '', cidade: d.cidade || '', aceita: !!d.aceita, termos: !!d.termos });
+  const nome = esc(String(d.nome).split(' ')[0]), email = String(d.email).trim().toLowerCase();
+  if (r?.status === 'aprovado') {
+    await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: appBase(), shouldCreateUser: true } });
+    f.outerHTML = `<div class="banner ok"><b>Tudo certo, ${nome}!</b> Seu acesso foi liberado e seus 30 dias grátis já começaram. Enviamos o link para entrar em <b>${esc(email)}</b>.</div>`;
+  } else f.outerHTML = `<div class="banner">Recebemos seu cadastro, <b>${nome}</b>. Não conseguimos confirmar o CRP ${esc(d.crp)} automaticamente; vamos conferir e avisar em <b>${esc(email)}</b>.</div>`;
 };
+// ---- Aceite dos termos (obrigatório para psicóloga, equipe e paciente) ----
+let TERMOS_V = null;
+function telaTermos() {
+  const pac = ME.role === 'paciente';
+  loginShell(`<div class="lbrand">${esc(INFO.app_nome || 'Paz na Psicologia')}</div>
+   <h1>Antes de começar</h1>
+   <p class="mut" style="margin:0 0 16px">Para usar o aplicativo, leia e aceite os documentos abaixo. Eles explicam ${pac ? 'como seus dados e suas sessões são protegidos' : 'as regras da plataforma e como os dados dos seus pacientes são protegidos'}.</p>
+   <div class="termos-docs"><a href="termos.html" target="_blank" rel="noopener"><b>Termos de Uso</b><span>Regras de uso, ${pac ? 'agendamentos e pagamentos' : 'mensalidade e responsabilidades'}</span><i>↗</i></a>
+   <a href="privacidade.html" target="_blank" rel="noopener"><b>Política de Privacidade</b><span>LGPD, sigilo e quem acessa os dados</span><i>↗</i></a></div>
+   <form data-f="aceite" class="list" style="margin-top:16px">
+    <label class="chk"><input type="checkbox" name="t" required> <span>Li e aceito os Termos de Uso</span></label>
+    <label class="chk"><input type="checkbox" name="p" required> <span>Li e aceito a Política de Privacidade${pac ? ' e autorizo o tratamento dos meus dados de saúde para o meu atendimento psicológico' : ''}</span></label>
+    <button class="pri">Aceitar e continuar</button></form>
+   <p class="sm mut" style="margin:14px 0 0"><a href="#" data-a="logout">Sair</a></p>`);
+}
+FORM.aceite = async () => { await q(sb.rpc('aceitar_termos')); ME.termos_versao = TERMOS_V; shell(); await render(); tempoReal(); };
 ACT.loginTipo = el => { LOGIN_TIPO = el.dataset.t || null; try { LOGIN_TIPO ? localStorage.setItem('login-tipo', LOGIN_TIPO) : localStorage.removeItem('login-tipo'); } catch (_) { /* */ } showLogin(); };
 FORM.login = async (d, f) => {
   const email = d.email.trim().toLowerCase();
@@ -247,6 +268,7 @@ async function boot() {
     if (ME.role === 'psicologo') { try { ASS = await q(sb.rpc('minha_assinatura')); } catch (_) { ASS = null; } }
     if (ME.role === 'paciente' && ME.patient_id) { const pt = await q(sb.from('patients').select('nome,nome_social').eq('id', ME.patient_id).maybeSingle()); ME.nome = pt?.nome_social || pt?.nome || ''; }
     if (/access_token|error=/.test(location.hash)) history.replaceState(null, '', location.pathname);
+    if (ME.role !== 'admin') { try { TERMOS_V = await q(sb.rpc('termos_versao_atual')); } catch (_) { TERMOS_V = null; } if (TERMOS_V && ME.termos_versao !== TERMOS_V) { telaTermos(); return; } }
     shell(); await render();
     tempoReal();
   } catch (e) { console.error(e); showLogin(e.message); }
