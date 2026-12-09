@@ -370,33 +370,47 @@ ACT.docShare = async el => { const v = el.dataset.v === '1'; await q(sb.from('do
 ACT.docDel = el => confirmBox('Excluir este documento?', async () => { await q(sb.from('documents').delete().eq('id', el.dataset.id)); render(); }, 'Excluir');
 
 /* ---------------- FINANCEIRO (simples) ---------------- */
+/* Financeiro simples: por paciente, quem pagou e quem não pagou, com as sessões de cada um. */
+let finFiltro = 'todos';
+ACT.finFiltro = el => { finFiltro = el.dataset.v; render(); };
 VIEWS.financeiro = async () => {
-  const now = new Date(), m6 = new Date(now.getFullYear(), now.getMonth() - 5, 1), mFim = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  const [ss, ex] = await Promise.all([
-    q(sb.from('sessions').select('id,inicio,valor,status,pago,pago_em,pag_metodo,tipo,patient_id, patients(nome,cpf)').eq('tipo', 'sessao').gte('inicio', addDays(m6, -90).toISOString()).lt('inicio', mFim.toISOString()).order('inicio')),
-    q(sb.from('expenses').select('*').gte('data', ymd(m6)).order('data', { ascending: false }))
+  const [ps, ss] = await Promise.all([
+    q(sb.from('patients').select('id,nome,status').order('nome')),
+    q(sb.from('sessions').select('id,inicio,valor,status,pago,pago_em,pag_metodo,tipo,patient_id').eq('tipo', 'sessao').not('status', 'in', '(cancelada,remarcada)').order('inicio', { ascending: false }))
   ]);
-  const mk = d => `${D(d).getFullYear()}-${D(d).getMonth()}`;
-  const meses = [...Array(6)].map((_, i) => new Date(now.getFullYear(), now.getMonth() - 5 + i, 1));
-  const R = meses.map(m => ss.filter(s => s.pago && mk(s.pago_em || s.inicio) === mk(m)).reduce((a, s) => a + +s.valor, 0));
-  const X = meses.map(m => ex.filter(e => mk(parseYmd(e.data)) === mk(m)).reduce((a, e) => a + +e.valor, 0));
-  const aRec = ss.filter(aReceber);
-  const aR = aRec.reduce((a, s) => a + +s.valor, 0);
-  AFTER.push(() => { const s = $('#cash'); s && barChart(s, meses.map(m => MESES[m.getMonth()]), R, X, ['#7a1f3d', '#d9c3b8']); });
-  return `<div class="top"><div><p class="mut cap" style="margin:0 0 4px">${now.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}</p><h1>Financeiro</h1></div><div class="row"><button data-a="csv">Exportar</button><button class="vinho" data-a="newExp">Nova despesa</button></div></div>
-  <div class="kpis">
-   <div class="kpi card"><span>Recebido no mês</span><div class="v">${brlh(R[5])}</div></div>
-   <div class="kpi card"><span>A receber</span><div class="v">${brlh(aR)}</div></div>
-   <div class="kpi card"><span>Despesas no mês</span><div class="v">${brlh(X[5])}</div></div>
-   <div class="kpi card"><span>Sobra no mês</span><div class="v" style="color:${R[5] - X[5] >= 0 ? 'var(--ok)' : 'var(--bad)'}">${brlh(R[5] - X[5])}</div></div>
-  </div>
-  <div class="grid">
-   <section class="card sec c7"><h2>A receber</h2><div class="list">${aRec.map(s => `<div class="pill"><span class="grow"><b style="font-weight:600">${esc(s.patients?.nome)}</b><br><span class="sm mut">Sessão de ${fData(s.inicio)}</span></span>${payTag(s)}<span class="nw num" style="font-weight:600">${brl(s.valor)}</span><span class="acts"><button class="sm" data-a="pixNew" data-ids="${s.id}">Cobrar</button><button class="sm ghost" data-a="openSession" data-id="${s.id}">Abrir</button></span></div>`).join('') || '<div class="empty">Tudo recebido.</div>'}</div></section>
-   <section class="card sec c5"><h2>Últimos 6 meses <span class="legenda"><span><i style="background:#7a1f3d"></i>Recebido</span><span><i style="background:#d9c3b8"></i>Despesas</span></span></h2><div class="fig"><svg id="cash" role="img" aria-label="Recebido e despesas dos últimos seis meses"></svg></div></section>
-   <section class="card sec c12"><h2>Despesas</h2><div class="list">${ex.slice(0, 30).map(e => `<div class="pill"><span class="nw num mut" style="width:86px">${fYmd(e.data)}</span><span class="grow">${esc(e.descr)} <span class="sm mut">· ${esc(e.categoria)}</span></span><span class="nw num" style="font-weight:600">${brl(e.valor)}</span><button class="sm ghost" data-a="delExp" data-id="${e.id}" aria-label="Excluir despesa">✕</button></div>`).join('') || '<div class="empty">Nenhuma despesa registrada.</div>'}</div></section>
-  </div>`;
+  const por = {}; ss.forEach(x => (por[x.patient_id] = por[x.patient_id] || []).push(x));
+  const linhas = ps.map(p => {
+    const l = por[p.id] || [], st = l.map(payStatus);
+    const pagas = st.filter(x => x === 'pago' || x === 'isento').length;
+    const atrasadas = l.filter((x, i) => st[i] === 'pendente' || st[i] === 'vencido');
+    const futuras = l.filter((x, i) => st[i] === 'aberto');
+    const aberto = [...atrasadas, ...futuras].reduce((t, x) => t + (+x.valor || 0), 0);
+    const sit = atrasadas.length ? 'atrasado' : futuras.length ? 'aguardando' : 'em dia';
+    return { p, l, pagas, atr: atrasadas.length, fut: futuras.length, aberto, sit };
+  }).filter(r => r.l.length);
+  const vis = linhas.filter(r => finFiltro === 'todos' || (finFiltro === 'pendente' ? r.sit !== 'em dia' : r.sit === 'em dia'));
+  const totAtr = linhas.filter(r => r.atr).length, totAb = linhas.reduce((t, r) => t + r.aberto, 0);
+  const tagSit = { 'atrasado': '<span class="tag p-vencido">pagamento atrasado</span>', 'aguardando': '<span class="tag p-aberto">aguardando pagamento</span>', 'em dia': '<span class="tag p-pago">em dia</span>' };
+  const f = (v, t) => `<button class="${finFiltro === v ? 'on' : ''}" data-a="finFiltro" data-v="${v}">${t}</button>`;
+  // histórico: quanto entrou em cada um dos últimos 12 meses (pela data do pagamento)
+  const hoje = new Date(), meses = [];
+  for (let k = 11; k >= 0; k--) { const d = new Date(hoje.getFullYear(), hoje.getMonth() - k, 1); meses.push({ d, v: 0, n: 0 }); }
+  ss.forEach(x => { if (!x.pago) return; const d = D(x.pago_em || x.inicio), i = (d.getFullYear() - meses[0].d.getFullYear()) * 12 + d.getMonth() - meses[0].d.getMonth(); if (i >= 0 && i < 12) { meses[i].v += +x.valor || 0; meses[i].n++; } });
+  const max = Math.max(1, ...meses.map(m => m.v)), atual = meses[11], ant = meses[10];
+  const varia = ant.v ? Math.round((atual.v - ant.v) / ant.v * 100) : null;
+  const tot12 = meses.reduce((t, m) => t + m.v, 0), n12 = meses.reduce((t, m) => t + m.n, 0);
+  const mesNome = d => d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+  const hist = `<section class="card sec"><h2>Quanto entrou por mês</h2>
+   <div class="finnums"><div><span class="mut sm">Este mês, até hoje</span><b>${brl(atual.v)}</b>${varia === null ? '' : `<span class="sm ${varia >= 0 ? 'p-pago' : 'p-vencido'}">${varia >= 0 ? '+' : ''}${varia}% sobre o mês passado</span>`}</div>
+   <div><span class="mut sm">Mês passado</span><b>${brl(ant.v)}</b></div><div><span class="mut sm">Últimos 12 meses</span><b>${brl(tot12)}</b></div><div><span class="mut sm">Média por sessão</span><b>${brl(n12 ? tot12 / n12 : 0)}</b></div></div>
+   <div class="barras">${meses.map((m, i) => `<div class="barra${i === 11 ? ' atual' : ''}" title="${mesNome(m.d)}: ${brl(m.v)} (${m.n} ${m.n === 1 ? 'sessão' : 'sessões'})"><span class="bv">${m.v ? NF.format(Math.round(m.v)) : ''}</span><i style="height:${Math.round(m.v / max * 100)}%"></i><span class="bm">${mesNome(m.d)}</span></div>`).join('')}</div></section>`;
+  return `<div class="top"><h1>Financeiro</h1></div>
+  ${hist}
+  <div class="row between" style="margin-top:8px"><h2 style="font-size:16px">Por paciente</h2><div class="seg" role="group" aria-label="Filtro">${f('todos', 'Todos')}${f('pendente', 'Com pendência')}${f('emdia', 'Em dia')}</div></div>
+  <p class="mut" style="margin:0">${totAtr ? `${totAtr} ${totAtr === 1 ? 'paciente com pagamento atrasado' : 'pacientes com pagamento atrasado'} · ` : ''}${brl(totAb)} em aberto no total</p>
+  <section class="card fin">${vis.length ? `<div class="finh"><span>Paciente</span><span>Pagas</span><span>A pagar</span><span class="n">Em aberto</span><span>Situação</span></div>` + vis.map(r => `<details class="finr"><summary><span><b>${esc(r.p.nome)}</b></span><span class="num">${r.pagas}</span><span class="num">${r.atr + r.fut}</span><span class="n">${brlh(r.aberto)}</span><span>${tagSit[r.sit]}</span></summary>
+    <table class="stack fins"><thead><tr><th>Data</th><th>Sessão</th><th>Pagamento</th><th class="n">Valor</th></tr></thead><tbody>${r.l.map(x => `<tr class="click" data-a="openSession" data-id="${x.id}"><td class="nw">${fDT(x.inicio)}</td><td class="s-${x.status}">${x.status}</td><td>${payTag(x)}${x.pago && x.pago_em ? ` <span class="sm mut">em ${fData(x.pago_em)}</span>` : ''}</td><td class="n">${brlh(x.valor)}</td></tr>`).join('')}</tbody></table></details>`).join('') : '<div class="empty" style="margin:16px">Nenhum paciente aqui.</div>'}</section>`;
 };
-const CATS = ['Consultório', 'Aluguel', 'Formação e supervisão', 'Impostos e taxas', 'Plataformas e sistemas', 'Marketing', 'Conselho (CRP)', 'Outros'];
 ACT.newExp = () => openModal(`<h2>Nova despesa</h2><form data-f="exp" class="fg"><label class="w">Descrição<input name="descr" required></label><label>Valor (R$)<input type="number" step="0.01" min="0" name="valor" required></label><label>Data<input type="date" name="data" value="${ymd(new Date())}" required></label><label>Categoria<select name="categoria">${CATS.map(c => `<option>${c}</option>`).join('')}</select></label><label>Repetir por (meses)<input type="number" name="rep" value="1" min="1" max="24"></label><div class="row end w"><button type="button" data-a="close">Cancelar</button><button class="pri">Salvar</button></div></form>`);
 FORM.exp = async d => {
   const base = parseYmd(d.data), n = Math.max(1, Math.min(24, +d.rep || 1));

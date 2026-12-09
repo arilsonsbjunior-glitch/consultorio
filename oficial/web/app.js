@@ -16,9 +16,9 @@ const ICON = {
 // Menu lateral. Uma linha ['#', 'Título'] abre um grupo; para criar "Empresas" depois,
 // é só acrescentar ['empresas', 'Empresas'] no grupo Atendimento.
 const NAV = {
-  // Por enquanto só Agenda e Pacientes. Financeiro e Ajustes voltam depois (as telas continuam existindo).
-  psicologo: [['agenda', 'Agenda'], ['pacientes', 'Pacientes']],
-  secretaria: [['agenda', 'Agenda'], ['pacientes', 'Pacientes']],
+  // Ajustes volta para o menu depois (a tela continua existindo).
+  psicologo: [['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro']],
+  secretaria: [['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro']],
   paciente: [['inicio', 'Início'], ['sessoes', 'Agendar'], ['pagamentos', 'Pagamentos', 'Pagar'], ['humor', 'Diário', 'Diário']]
 };
 const ALLOW = {
