@@ -70,7 +70,7 @@ function telaMensalidade() {
    <h1>Mensalidade em aberto</h1>
    <p class="mut" style="margin:0 0 16px">${psi ? `Seu acesso está pausado porque a mensalidade de ${brl(ASS.valor || 19.9)} venceu em ${fData(ASS.pago_ate + 'T12:00')}. Seus pacientes, agenda e prontuários estão guardados em segurança. Ative o pagamento automático e o acesso volta assim que o Mercado Pago confirmar.` : 'O acesso deste consultório está pausado por falta de pagamento da mensalidade. Fale com a psicóloga responsável.'}</p>
    ${psi ? '<button class="pri" data-a="assinar" style="width:100%">Pagar com cartão e reativar</button>' : ''}
-   <p class="sm mut" style="margin:14px 0 0">Dúvidas: veja o contato nos <a href="termos.html" target="_blank" rel="noopener">Termos de Uso</a> · <a href="#" data-a="logout">Sair</a></p>`);
+   <p class="sm mut" style="margin:14px 0 0">Dúvidas: <a href="mailto:contato@paznapsicologia.com.br">contato@paznapsicologia.com.br</a> · <a href="#" data-a="logout">Sair</a></p>`);
 }
 try { LOGIN_TIPO = localStorage.getItem('login-tipo'); } catch (_) { /* */ }
 const ICO_PRO = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M12 11v5M9.5 13.5h5"/></svg>';
