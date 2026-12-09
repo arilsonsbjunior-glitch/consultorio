@@ -1,6 +1,6 @@
 'use strict';
 /* ===== Área da psicóloga e da secretária ===== */
-let wk = 0, ptab = 'geral', pq = '', pfil = 'ativo', PATS = [];
+let wk = 0, ptab = 'sessoes', pq = '', pfil = 'ativo', PATS = [];
 
 const lembreteMsg = s => `Olá, ${first(s.patients?.nome)}! Passando para lembrar da nossa sessão ${fDiaLongo(s.inicio)} às ${fHora(s.inicio)}${s.modo === 'online' ? ' (online — o link fica no seu portal)' : ''}. Pode confirmar sua presença?`;
 ACT.toggleDone = async el => { const done = el.classList.contains('on'); await q(sb.from('sessions').update({ status: done ? 'agendada' : 'realizada' }).eq('id', el.dataset.id)); render(); };
@@ -214,7 +214,7 @@ FORM.patient = async (d, f) => {
   d.valor = d.valor === '' ? null : +d.valor;
   if (d.email) d.email = d.email.trim().toLowerCase();
   if (f.dataset.id) { await q(sb.from('patients').update(d).eq('id', f.dataset.id)); closeModal(); toast('Cadastro atualizado'); render(); }
-  else { const r = await q(sb.from('patients').insert(d).select('id').single()); closeModal(); toast('Paciente cadastrado'); ptab = 'geral'; location.hash = 'paciente-' + r.id; }
+  else { const r = await q(sb.from('patients').insert(d).select('id').single()); closeModal(); toast('Paciente cadastrado'); ptab = 'sessoes'; location.hash = 'paciente-' + r.id; }
 };
 ACT.delPatient = el => confirmBox('O paciente, o prontuário, as sessões e os documentos serão apagados permanentemente. Use isso apenas a pedido do paciente (LGPD) e após o prazo legal de guarda do prontuário.', async () => { await q(sb.from('patients').delete().eq('id', el.dataset.id)); location.hash = 'pacientes'; toast('Paciente excluído'); }, 'Excluir tudo');
 ACT.invite = async el => {
@@ -237,26 +237,36 @@ const TPL = {
 };
 VIEWS.paciente = async id => {
   const p = await q(sb.from('patients').select('*').eq('id', id).single());
-  const tabs = [['geral', 'Visão geral']].concat(isPsi() ? [['anamnese', 'Anamnese'], ['evolucao', 'Evolução'], ['humor', 'Humor'], ['escalas', 'Escalas'], ['documentos', 'Documentos']] : []);
-  if (!tabs.some(t => t[0] === ptab)) ptab = 'geral';
-  if (ptab !== 'geral') sb.rpc('log_access', { pid: id, acao: 'abriu ' + ptab }).then(() => {});
-  const T = { geral: tabGeral, anamnese: tabAnam, evolucao: tabEvo, humor: tabHumor, escalas: tabEsc, documentos: tabDocs };
+  // Ordem pensada no dia a dia: primeiro as sessões, depois o prontuário, por último o cadastro.
+  const tabs = [['sessoes', 'Sessões']].concat(isPsi() ? [['evolucao', 'Prontuário'], ['anamnese', 'Anamnese'], ['humor', 'Diário'], ['escalas', 'Escalas'], ['documentos', 'Documentos']] : [], [['cadastro', 'Cadastro']]);
+  if (!tabs.some(t => t[0] === ptab)) ptab = 'sessoes';
+  if (!['sessoes', 'cadastro'].includes(ptab)) sb.rpc('log_access', { pid: id, acao: 'abriu ' + ptab }).then(() => {});
+  const T = { sessoes: tabSessoes, cadastro: tabCadastro, anamnese: tabAnam, evolucao: tabEvo, humor: tabHumor, escalas: tabEsc, documentos: tabDocs };
   const body = await T[ptab](p);
-  return `<div class="top"><div class="row" style="gap:14px;flex-wrap:nowrap"><a class="btn" href="#pacientes" aria-label="Voltar">←</a><div class="av" style="width:56px;height:56px;font-size:19px">${esc(ini(p.nome_social || p.nome))}</div><div><h1 style="font-size:clamp(24px,3vw,34px)">${esc(p.nome_social || p.nome)}</h1><span class="mut sm">${esc([p.tel, p.email].filter(Boolean).join(' · '))}</span></div></div></div>
-  <section class="glass sec"><div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${ptab === k}" class="${ptab === k ? 'on' : ''}" data-a="ptab" data-k="${k}">${l}</button>`).join('')}</div>${body}</section>`;
+  const sit = p.status === 'ativo' ? '<span class="tag p-pago">ativo</span>' : `<span class="tag">${esc(p.status || '')}</span>`;
+  return `<a class="voltar" href="#pacientes">← Pacientes</a>
+  <div class="phead"><div><h1>${esc(p.nome_social || p.nome)}</h1><p class="mut">${sit} ${esc([p.tel, p.email].filter(Boolean).join(' · '))}</p></div>
+   <div class="row"><button class="pri" data-a="newSession" data-pid="${p.id}">+ Nova sessão</button>${p.tel ? `<a class="btn" target="_blank" rel="noopener" href="${esc(waLink(p.tel, 'Olá, ' + first(p.nome) + '!'))}">WhatsApp</a>` : ''}</div></div>
+  <nav class="ptabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${ptab === k}" class="${ptab === k ? 'on' : ''}" data-a="ptab" data-k="${k}">${l}</button>`).join('')}</nav>
+  <section class="card sec">${body}</section>`;
 };
 ACT.ptab = el => { ptab = el.dataset.k; render(); };
 
-async function tabGeral(p) {
-  const ss = await q(sb.from('sessions').select('*').eq('patient_id', p.id).order('inicio', { ascending: false }).limit(40));
-  const ab = ss.filter(aReceber), saldo = ab.reduce((a, s) => a + +s.valor, 0);
-  const prox = ss.filter(s => D(s.inicio) > new Date() && !['cancelada', 'remarcada'].includes(s.status)).reverse();
-  const F = [['CPF', p.cpf], ['Nascimento', p.nasc ? fYmd(p.nasc) : ''], ['Endereço', p.endereco], ['Emergência', p.emerg], ['Responsável', p.responsavel], ['Valor', p.valor != null ? brl(p.valor) : ''], ['Modalidade', p.modo], ['Convênio', p.convenio], ...(isPsi() ? [['Abordagem', p.abordagem], ['Complexidade', cxLabel(p.complexidade)]] : []), ['Situação', p.status], ['Portal', p.user_id ? 'acesso ativo' : 'ainda não acessou'], ['Observações', p.obs_admin]];
-  return `<div class="grid"><div class="c5"><dl class="dl">${F.filter(x => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-  <div class="row" style="margin-top:18px"><button data-a="editPatient" data-id="${p.id}">Editar cadastro</button><button data-a="newSession" data-pid="${p.id}">Nova sessão</button><button data-a="invite" data-email="${esc(p.email || '')}">${p.user_id ? 'Reenviar acesso' : 'Convidar para o portal'}</button>${p.tel ? `<a class="btn" target="_blank" rel="noopener" href="${esc(waLink(p.tel, 'Olá, ' + first(p.nome) + '!'))}">WhatsApp</a>` : ''}</div></div>
-  <div class="c7"><div class="kpis" style="margin-bottom:14px"><div class="kpi"><span class="sm mut">Sessões realizadas</span><div class="v num">${ss.filter(s => s.status === 'realizada').length}</div></div><div class="kpi"><span class="sm mut">Em aberto</span><div class="v">${brlh(saldo)}</div>${ab.length ? `<button class="sm" style="margin-top:8px" data-a="payLinkMany" data-ids="${ab.map(s => s.id).join(',')}">Cobrar ${ab.length} por e-mail</button>` : ''}</div></div>
-  ${prox.length ? `<p class="sm mut" style="margin:0 0 6px">Próximas: ${prox.slice(0, 4).map(s => fDT(s.inicio)).join(' · ')}</p>` : ''}
-  <table class="stack"><thead><tr><th>Data</th><th>Situação</th><th>Pagamento</th><th class="n">Valor</th></tr></thead><tbody>${ss.slice(0, 15).map(s => `<tr class="click" data-a="openSession" data-id="${s.id}"><td class="nw">${fDT(s.inicio)}</td><td class="s-${s.status}">${s.status}</td><td>${payTag(s) || '—'}</td><td class="n">${brlh(s.valor)}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nenhuma sessão.</td></tr>'}</tbody></table></div></div>`;
+async function tabSessoes(p) {
+  const ss = await q(sb.from('sessions').select('*').eq('patient_id', p.id).order('inicio', { ascending: false }).limit(60));
+  const agora = new Date(), ab = ss.filter(aReceber), saldo = ab.reduce((a, s) => a + +s.valor, 0);
+  const prox = ss.filter(s => D(s.inicio) > agora && !['cancelada', 'remarcada'].includes(s.status)).reverse();
+  const ant = ss.filter(s => !prox.includes(s));
+  const linha = s => `<tr class="click" data-a="openSession" data-id="${s.id}"><td class="nw">${fDT(s.inicio)}</td><td>${esc(s.modo || '')}</td><td class="s-${s.status}">${s.status}</td><td>${payTag(s) || '—'}</td><td class="n">${brlh(s.valor)}</td></tr>`;
+  const tabela = (l, vazio) => `<table class="stack"><thead><tr><th>Data</th><th>Modalidade</th><th>Situação</th><th>Pagamento</th><th class="n">Valor</th></tr></thead><tbody>${l.map(linha).join('') || `<tr><td colspan="5" class="mut">${vazio}</td></tr>`}</tbody></table>`;
+  return `<div class="presumo"><div><span class="mut sm">Próxima sessão</span><b>${prox[0] ? fDT(prox[0].inicio) : '—'}</b></div><div><span class="mut sm">Sessões realizadas</span><b>${ss.filter(s => s.status === 'realizada').length}</b></div><div><span class="mut sm">Em aberto</span><b>${brl(saldo)}</b>${ab.length ? `<button class="sm" data-a="payLinkMany" data-ids="${ab.map(s => s.id).join(',')}">Cobrar ${ab.length === 1 ? 'a sessão' : 'as ' + ab.length + ' sessões'}</button>` : ''}</div></div>
+  <h2 class="ptit">Próximas</h2>${tabela(prox, 'Nenhuma sessão marcada.')}
+  <h2 class="ptit">Anteriores</h2>${tabela(ant, 'Nenhuma sessão ainda.')}`;
+}
+async function tabCadastro(p) {
+  const F = [['Nome', p.nome], ['Nome social', p.nome_social], ['Telefone', p.tel], ['E-mail', p.email], ['CPF', p.cpf], ['Nascimento', p.nasc ? fYmd(p.nasc) : ''], ['Endereço', p.endereco], ['Emergência', p.emerg], ['Responsável', p.responsavel], ['Valor da sessão', p.valor != null ? brl(p.valor) : ''], ['Modalidade', p.modo], ['Convênio', p.convenio], ...(isPsi() ? [['Abordagem', p.abordagem], ['Complexidade', cxLabel(p.complexidade)]] : []), ['Situação', p.status], ['Acesso ao app', p.user_id ? 'já entrou no app' : 'ainda não entrou'], ['Observações', p.obs_admin]];
+  return `<dl class="dl">${F.filter(x => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+  <div class="row" style="margin-top:18px"><button data-a="editPatient" data-id="${p.id}">Editar cadastro</button><button data-a="invite" data-email="${esc(p.email || '')}">${p.user_id ? 'Reenviar acesso ao app' : 'Convidar para o app'}</button></div>`;
 }
 ACT.payLinkMany = async el => { el.disabled = true; try { const r = await fn('pagamento', { session_ids: el.dataset.ids.split(','), enviar_email: true }); toast(r.enviado ? 'Cobrança enviada por e-mail' : 'Link gerado; o e-mail não foi enviado', !r.enviado); if (!r.enviado) copy(r.url); } finally { el.disabled = false; } };
 
@@ -400,10 +410,14 @@ VIEWS.financeiro = async () => {
   const varia = ant.v ? Math.round((atual.v - ant.v) / ant.v * 100) : null;
   const tot12 = meses.reduce((t, m) => t + m.v, 0), n12 = meses.reduce((t, m) => t + m.n, 0);
   const mesNome = d => d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+  const anoAtual = hoje.getFullYear(), anos = [anoAtual - 2, anoAtual - 1, anoAtual].map(y => ({ y, v: 0, n: 0 }));
+  ss.forEach(x => { if (!x.pago) return; const a = anos.find(z => z.y === D(x.pago_em || x.inicio).getFullYear()); if (a) { a.v += +x.valor || 0; a.n++; } });
+  const anosCom = anos.filter(a => a.n);
+  const porAno = anosCom.length ? `<h2 class="ptit">Por ano</h2><table class="stack"><thead><tr><th>Ano</th><th class="n">Recebido</th><th class="n">Sessões pagas</th><th class="n">Média por sessão</th><th class="n">Comparado ao ano anterior</th></tr></thead><tbody>${anosCom.slice().reverse().map(a => { const b = anos.find(z => z.y === a.y - 1); const c = b && b.v ? Math.round((a.v - b.v) / b.v * 100) : null; return `<tr><td>${a.y}${a.y === anoAtual ? ' <span class="sm mut">(até hoje)</span>' : ''}</td><td class="n">${brlh(a.v)}</td><td class="n num">${a.n}</td><td class="n">${brlh(a.v / a.n)}</td><td class="n ${c === null ? 'mut' : c >= 0 ? 'p-pago' : 'p-vencido'}">${c === null ? '—' : (c >= 0 ? '+' : '') + c + '%'}</td></tr>`; }).join('')}</tbody></table>` : '';
   const hist = `<section class="card sec"><h2>Quanto entrou por mês</h2>
    <div class="finnums"><div><span class="mut sm">Este mês, até hoje</span><b>${brl(atual.v)}</b>${varia === null ? '' : `<span class="sm ${varia >= 0 ? 'p-pago' : 'p-vencido'}">${varia >= 0 ? '+' : ''}${varia}% sobre o mês passado</span>`}</div>
    <div><span class="mut sm">Mês passado</span><b>${brl(ant.v)}</b></div><div><span class="mut sm">Últimos 12 meses</span><b>${brl(tot12)}</b></div><div><span class="mut sm">Média por sessão</span><b>${brl(n12 ? tot12 / n12 : 0)}</b></div></div>
-   <div class="barras">${meses.map((m, i) => `<div class="barra${i === 11 ? ' atual' : ''}" title="${mesNome(m.d)}: ${brl(m.v)} (${m.n} ${m.n === 1 ? 'sessão' : 'sessões'})"><span class="bv">${m.v ? NF.format(Math.round(m.v)) : ''}</span><i style="height:${Math.round(m.v / max * 100)}%"></i><span class="bm">${mesNome(m.d)}</span></div>`).join('')}</div></section>`;
+   <div class="barras">${meses.map((m, i) => `<div class="barra${i === 11 ? ' atual' : ''}" title="${mesNome(m.d)}: ${brl(m.v)} (${m.n} ${m.n === 1 ? 'sessão' : 'sessões'})"><span class="bv">${m.v ? NF.format(Math.round(m.v)) : ''}</span><i style="height:${Math.round(m.v / max * 100)}%"></i><span class="bm">${mesNome(m.d)}</span></div>`).join('')}</div>${porAno}</section>`;
   return `<div class="top"><h1>Financeiro</h1></div>
   ${hist}
   <div class="row between" style="margin-top:8px"><h2 style="font-size:16px">Por paciente</h2><div class="seg" role="group" aria-label="Filtro">${f('todos', 'Todos')}${f('pendente', 'Com pendência')}${f('emdia', 'Em dia')}</div></div>

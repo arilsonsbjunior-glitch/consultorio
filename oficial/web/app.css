@@ -474,3 +474,15 @@ input,select,textarea{border-radius:var(--r2);background:#fff;font-weight:400}
 .barra.atual i{background:var(--vinho)}
 .bv{font-size:11px;color:var(--mut);white-space:nowrap}.bm{font-size:11.5px;color:var(--mut)}
 @media(max-width:760px){.finnums{grid-template-columns:1fr 1fr}.bv{display:none}.barras{gap:3px}}
+/* ficha do paciente */
+.voltar{font-size:13.5px;color:var(--mut);text-decoration:none}.voltar:hover{color:var(--ink)}
+.phead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-top:-6px}
+.phead h1{font-size:26px;font-weight:600}.phead p{margin:6px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ptabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.ptabs button{border:0;background:none;border-radius:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:10px 12px;color:var(--mut);min-height:0}
+.ptabs button:hover:not(:disabled){background:none;color:var(--ink)}
+.ptabs button.on{color:var(--vinho);border-bottom-color:var(--vinho)}
+.presumo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:8px}
+.presumo>div{display:grid;gap:3px;align-content:start;justify-items:start}.presumo b{font-size:18px;font-weight:600}
+.ptit{font-size:14px!important;font-weight:600;margin:22px 0 4px!important;color:var(--mut)}
+@media(max-width:760px){.presumo{grid-template-columns:1fr}}
