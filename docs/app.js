@@ -91,7 +91,7 @@ const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', '
 ACT.cadPsi = () => loginShell(`
    <button class="sm" data-a="loginTipo" data-t="pro" style="margin-bottom:18px">← Voltar</button>
    <div class="lbrand">${esc(INFO.app_nome || 'Paz na Psicologia')} · Cadastro de psicóloga</div>
-   <h1>Cadastre-se</h1><p class="mut" style="margin:0 0 10px">Plataforma exclusiva para <b>psicoterapia</b>: agenda, pacientes, prontuário, pagamento das sessões e sala online. Mensalidade de R$ 19,90, com os primeiros 30 dias por nossa conta.</p><p class="mut" style="margin:0 0 18px">Conferimos o seu CRP automaticamente no Cadastro Nacional do Conselho Federal de Psicologia. Com o registro ativo, o acesso é liberado na hora e o link para entrar chega no seu e-mail.</p>
+   <h1>Cadastre-se</h1><p class="mut" style="margin:0 0 10px">Plataforma exclusiva para <b>psicoterapia</b>: agenda, pacientes, prontuário, pagamento das sessões e sala online. Mensalidade de R$ 19,90, com os primeiros 30 dias por nossa conta.</p><p class="mut" style="margin:0 0 18px">Com o CRP preenchido corretamente, o acesso é liberado na hora e o link para entrar chega no seu e-mail.</p>
    <form data-f="cadPsi" class="list">
     <label>Nome completo<input name="nome" required autocomplete="name"></label>
     <label>E-mail profissional<input type="email" name="email" required autocomplete="email"></label>
@@ -111,7 +111,7 @@ FORM.cadPsi = async (d, f) => {
   if (r?.status === 'aprovado') {
     await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: appBase(), shouldCreateUser: true } });
     f.outerHTML = `<div class="banner ok"><b>Tudo certo, ${nome}!</b> Seu acesso foi liberado e seus 30 dias grátis já começaram. Enviamos o link para entrar em <b>${esc(email)}</b>.</div>`;
-  } else f.outerHTML = `<div class="banner">Recebemos seu cadastro, <b>${nome}</b>. Não conseguimos confirmar o CRP ${esc(d.crp)} automaticamente; vamos conferir e avisar em <b>${esc(email)}</b>.</div>`;
+  } else f.outerHTML = `<div class="banner">Recebemos seu cadastro, <b>${nome}</b>. Vamos conferir o CRP ${esc(d.crp)} e avisar em <b>${esc(email)}</b>.</div>`;
 };
 // ---- Aceite dos termos (obrigatório para psicóloga, equipe e paciente) ----
 let TERMOS_V = null;

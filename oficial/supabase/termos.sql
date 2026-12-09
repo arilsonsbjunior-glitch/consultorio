@@ -66,8 +66,8 @@ begin
   if e !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'E-mail inválido'; end if;
   if crp_regiao(u) is null then raise exception 'Informe a UF do seu CRP'; end if;
   c := regexp_replace(c, '^CRP-?', '');
-  if c ~ '^[0-9]{1,2}[/-][0-9]{3,6}$' then c := lpad(split_part(regexp_replace(c, '-', '/'), '/', 1), 2, '0') || '/' || split_part(regexp_replace(c, '-', '/'), '/', 2); end if;
-  if c !~ '^[0-9]{2}/[0-9]{3,6}$' then raise exception 'CRP no formato 00/00000 (região/número)'; end if;
+  if c ~ '^[0-9]{1,2}[/-][0-9]{4,6}$' then c := lpad(split_part(regexp_replace(c, '-', '/'), '/', 1), 2, '0') || '/' || split_part(regexp_replace(c, '-', '/'), '/', 2); end if;
+  if c !~ '^[0-9]{2}/[0-9]{4,6}$' then raise exception 'CRP no formato região/número, com 4 a 6 números depois da barra (ex.: 16/12345)'; end if;
   if split_part(c, '/', 1) <> crp_regiao(u) then
     raise exception 'O CRP de % começa com % (ex.: %/12345). Confira a região e a UF.', u, crp_regiao(u), crp_regiao(u);
   end if;

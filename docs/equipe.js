@@ -703,7 +703,7 @@ VIEWS.plataforma = async () => {
       <td><b>${esc(c.nome)}</b><br><span class="sm mut">${esc(c.email)}${c.telefone ? ' · ' + esc(c.telefone) : ''}${c.cidade ? ' · ' + esc(c.cidade) : ''}</span>${c.alerta ? `<br><span class="sm p-vencido">⚠ ${esc(c.alerta)}</span>` : ''}</td>
       <td class="nw">${esc(c.crp)} · ${esc(c.uf)}</td><td class="nw">${fData(c.created_at)}</td>
       <td class="n"><span class="row" style="justify-content:flex-end;gap:6px;flex-wrap:nowrap"><a class="btn sm" href="https://cadastro.cfp.org.br/" target="_blank" rel="noopener">Conferir ↗</a><button class="sm vinho" data-a="platAprovar" data-id="${c.id}" data-email="${esc(c.email)}" data-nome="${esc(c.nome)}">Aprovar</button><button class="sm ghost danger" data-a="platRecusar" data-id="${c.id}">Recusar</button></span></td></tr>`).join('')}</tbody></table></section>`
-    : '<div class="empty">Nenhum pedido aguardando. Com o CRP ativo, a aprovação é automática.</div>');
+    : '<div class="empty">Nenhum pedido aguardando. A aprovação é automática.</div>');
   if (platAba === 'consultorios') corpo = `<section class="card agtab"><table class="stack"><thead><tr><th>Psicóloga</th><th>Desde</th><th>Situação</th><th>Paga até</th><th class="n">Já pagou</th><th class="n">Sessões 30 dias</th><th class="n"></th></tr></thead><tbody>${clis.map(c => `<tr>
       <td><b>${esc(c.nome)}</b>${c.crp ? `<br><span class="sm mut">CRP ${esc(c.crp)}${c.cidade ? ' · ' + esc(c.cidade) : ''}${c.uf ? '/' + esc(c.uf) : ''}</span>` : ''}</td>
       <td class="nw">${fData(c.created_at)}</td><td>${sitTag(c.situacao)}</td>
@@ -719,8 +719,8 @@ VIEWS.plataforma = async () => {
   <p class="sm mut" style="margin:0">${esc(prod.nome)} · você libera e bloqueia o acesso e acompanha os números. Pacientes e prontuários não aparecem aqui.</p>${corpo}`;
 };
 function platAuto(cads, cfg) {
-  const semConf = cads.filter(c => c.status === 'aprovado' && !c.crp_conferido);
-  return `<section class="card autoap"><div><b>Aprovação automática ${cfg?.auto_aprovar ? 'ligada' : 'desligada'}</b><span class="sm mut">${cfg?.auto_aprovar ? 'Quem informa um CRP ativo no Conselho entra na hora, com 30 dias grátis. Só caem aqui os casos que precisam de você.' : 'Todo cadastro espera a sua aprovação.'}</span></div>
+  const semConf = [];
+  return `<section class="card autoap"><div><b>Aprovação automática ${cfg?.auto_aprovar ? 'ligada' : 'desligada'}</b><span class="sm mut">${cfg?.auto_aprovar ? 'Quem informa o CRP no formato certo do estado entra na hora, com 30 dias grátis. Só caem aqui casos raros, como CRP repetido.' : 'Todo cadastro espera a sua aprovação.'}</span></div>
     <button class="sm ${cfg?.auto_aprovar ? 'ghost' : 'vinho'}" data-a="platAutoTog" data-v="${cfg?.auto_aprovar ? 0 : 1}">${cfg?.auto_aprovar ? 'Desligar' : 'Ligar'}</button></section>
     ${semConf.length ? `<section class="card agtab" style="margin-top:12px"><table class="stack"><thead><tr><th>Liberadas sem confirmação do Conselho</th><th>CRP</th><th class="n"></th></tr></thead><tbody>${semConf.map(c => `<tr><td><b>${esc(c.nome)}</b><br><span class="sm mut">${esc(c.email)}</span></td><td class="nw">${esc(c.crp)} · ${esc(c.uf)}</td><td class="n"><span class="row" style="justify-content:flex-end;gap:6px"><a class="btn sm" href="https://cadastro.cfp.org.br/" target="_blank" rel="noopener">Conferir ↗</a><button class="sm" data-a="platConf" data-id="${c.id}">Está certo</button></span></td></tr>`).join('')}</tbody></table></section>` : ''}`;
 }
