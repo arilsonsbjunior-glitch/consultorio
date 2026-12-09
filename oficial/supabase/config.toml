@@ -7,3 +7,5 @@ verify_jwt = false
 verify_jwt = false
 [functions.google]
 verify_jwt = false
+[functions.wa-webhook]
+verify_jwt = false

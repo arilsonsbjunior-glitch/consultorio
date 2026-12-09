@@ -430,3 +430,41 @@ alter default privileges in schema public grant all on tables to anon, authentic
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 revoke all on function handle_new_user() from public, anon, authenticated;
+
+-- ============ Google nos dois sentidos + WhatsApp ============
+alter table salas alter column url drop not null;
+-- Horários ocupados no Google Agenda da psicóloga (preenchido pela função lembretes a cada 15 min)
+create table if not exists google_busy (id bigserial primary key, inicio timestamptz not null, fim timestamptz not null);
+alter table google_busy enable row level security;
+drop policy if exists gb_staff on google_busy;
+create policy gb_staff on google_busy for select using (is_staff());
+-- Registro das mensagens de WhatsApp enviadas
+create table if not exists wa_log (id bigserial primary key, session_id uuid references sessions on delete set null, patient_id uuid,
+  tipo text, para text, ok boolean, resposta text, em timestamptz default now());
+alter table wa_log enable row level security;
+drop policy if exists wl_staff on wa_log;
+create policy wl_staff on wa_log for select using (is_staff());
+alter table settings add column if not exists whatsapp_ativo boolean default true;
+-- Horários livres agora também respeitam os compromissos do Google Agenda
+create or replace function free_slots(dias int default 21) returns setof timestamptz language plpgsql stable security definer set search_path = public as $$
+declare st settings%rowtype; d date; t text; ts timestamptz; vdur int; antes interval;
+begin
+  if auth.uid() is null then return; end if;
+  select * into st from settings where id = 1;
+  vdur := coalesce(st.dur_padrao, 50);
+  antes := make_interval(hours => greatest(12, case when st.cancelar_sem_pagamento then coalesce(st.prazo_pagamento_h, 24) + 2 else 12 end));
+  for d in select generate_series((now() at time zone st.tz)::date, (now() at time zone st.tz)::date + dias, interval '1 day')::date loop
+    for t in select jsonb_array_elements_text(coalesce(st.disponibilidade -> extract(dow from d)::int::text, '[]'::jsonb)) loop
+      ts := (d + t::time) at time zone st.tz;
+      if ts > now() + antes
+        and not exists (select 1 from sessions s where s.status not in ('cancelada','remarcada')
+          and s.inicio < ts + make_interval(mins => vdur) and s.inicio + make_interval(mins => s.dur) > ts)
+        and not exists (select 1 from google_busy g where g.inicio < ts + make_interval(mins => vdur) and g.fim > ts) then
+        return next ts;
+      end if;
+    end loop;
+  end loop;
+end $$;
+grant all on google_busy, wa_log to service_role;
+grant select on google_busy, wa_log to authenticated;
+grant usage, select on all sequences in schema public to service_role;

@@ -37,7 +37,7 @@ VIEWS.inicio = async () => {
   return `<div class="top"><div><p class="mut cap" style="margin:0">${fDiaLongo(now)}</p><h1>Olá${ME.nome ? ', ' + esc(first(ME.nome)) : ''}</h1></div></div>
   <div class="grid">
    <section class="card sec c7"><div class="big">${nx ? 'Próxima sessão' : 'Sem sessão marcada'}<small>${nx ? `${fDiaLongo(nx.inicio)} às ${fHora(nx.inicio)} · ${quandoRel(nx.inicio)}` : 'Escolha um horário livre na agenda da sua psicóloga.'}</small></div>
-    ${nx ? `<div class="row" style="margin:14px 0 6px"><span class="tag s-${nx.status}">${nx.status}</span><span class="tag">${nx.modo}</span>${payTag(nx)}</div>
+    ${nx ? `<ol class="passos"><li class="ok">Horário reservado</li><li class="${pagoOk(nx) ? 'ok' : 'atual'}">${pagoOk(nx) ? 'Pagamento confirmado' : 'Pagar a sessão'}</li><li class="${pagoOk(nx) ? 'atual' : ''}">${nx.modo === 'online' ? 'Entrar na sala' : 'Sessão presencial'}</li></ol>
      <p class="sm mut">${nx.modo === 'online' ? (pagoOk(nx) ? 'A sala de vídeo abre 15 minutos antes do horário. Use fones e um lugar reservado.' : 'A sala de vídeo é liberada assim que o pagamento é confirmado.') : 'Sessão presencial.'}</p>
      <div class="row" style="margin-top:12px">${acao}</div>` : `<div class="row" style="margin-top:16px"><button class="pri" data-a="book">Agendar sessão</button></div>`}</section>
    <div class="c5 stackc">

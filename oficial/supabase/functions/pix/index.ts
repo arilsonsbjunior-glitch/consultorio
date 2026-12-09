@@ -35,30 +35,7 @@ function quando(iso: string, tz = "America/Sao_Paulo") {
     timeZone: tz, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit",
   });
 }
-function emailHtml(st: Any, titulo: string, corpo: string, botao?: { texto: string; url: string }) {
-  const marca = esc(st?.app_nome || "Consultório");
-  const prof = esc([st?.nome, st?.crp].filter(Boolean).join(" · "));
-  return `<!doctype html><html><body style="margin:0;background:#f3eef0;font-family:Urbanist,Segoe UI,Helvetica,Arial,sans-serif;color:#1f2619">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:24px;padding:36px 32px;border:1px solid #ead9df">
-<tr><td style="font-size:15px;font-weight:700;color:#7a1f3d;letter-spacing:-.01em">${marca}</td></tr>
-<tr><td style="padding-top:18px;font-size:24px;font-weight:700;line-height:1.25">${esc(titulo)}</td></tr>
-<tr><td style="padding-top:14px;font-size:16px;line-height:1.6;color:#3a4232">${corpo}</td></tr>
-${botao ? `<tr><td style="padding-top:26px"><a href="${esc(botao.url)}" style="display:inline-block;background:#7a1f3d;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 26px;border-radius:999px">${esc(botao.texto)}</a></td></tr>` : ""}
-<tr><td style="padding-top:30px;font-size:13px;color:#7a8270;border-top:1px solid #f3eef0">${prof}<br>Mensagem automática. Por sigilo, nenhuma informação clínica é enviada por e-mail.</td></tr>
-</table></td></tr></table></body></html>`;
-}
-async function sendEmail(to: string | null | undefined, subject: string, html: string, attachments?: Any[]) {
-  const key = env("RESEND_API_KEY");
-  if (!key || !to) { console.log("[e-mail não enviado: Resend não configurado ou sem destinatário]", to, subject); return false; }
-  const r = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: env("EMAIL_FROM") || "Consultório <onboarding@resend.dev>", to: [to], subject, html, attachments }),
-  });
-  if (!r.ok) console.log("Resend", r.status, await r.text());
-  return r.ok;
-}
+
 function handler(fn: (req: Request) => Promise<Response>) {
   Deno.serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -67,80 +44,6 @@ function handler(fn: (req: Request) => Promise<Response>) {
       return json({ erro: String((e as Error)?.message || e) }, 500);
     }
   });
-}
-// ---- fim do trecho comum ----
-// ---- Google Meet (trecho comum) ----
-async function gToken(): Promise<string | null> {
-  if (!env("GOOGLE_CLIENT_ID") || !env("GOOGLE_CLIENT_SECRET")) return null;
-  const { data } = await admin.from("google_auth").select("refresh_token").eq("id", 1).maybeSingle();
-  if (!data?.refresh_token) return null;
-  const r = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), refresh_token: data.refresh_token, grant_type: "refresh_token" }),
-  });
-  const j = await r.json();
-  if (!r.ok) { console.log("Google token", j); return null; }
-  return j.access_token;
-}
-const GCAL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
-// Cria (uma vez) o evento no Google Agenda da psicóloga com link do Meet.
-// convidar=true só depois do pagamento: aí o paciente entra como convidado e recebe o convite do Google.
-async function garantirMeet(s: Any, pac: Any, convidar: boolean): Promise<string | null> {
-  const { data: ex } = await admin.from("salas").select("*").eq("session_id", s.id).maybeSingle();
-  const tk = await gToken();
-  if (ex?.url) {
-    if (tk && ex.event_id && convidar && !ex.convidado && pac?.email) {
-      const r = await fetch(`${GCAL}/${ex.event_id}?sendUpdates=all`, {
-        method: "PATCH", headers: { Authorization: `Bearer ${tk}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ attendees: [{ email: pac.email, displayName: pac.nome || undefined }] }),
-      });
-      if (r.ok) await admin.from("salas").update({ convidado: true }).eq("session_id", s.id); else console.log("Google convite", await r.text());
-    }
-    return ex.url;
-  }
-  if (!tk) return null;
-  const ini = new Date(s.inicio), fim = new Date(ini.getTime() + (s.dur || 50) * 60000);
-  const comConvite = convidar && !!pac?.email;
-  const body: Any = {
-    summary: `Sessão · ${String(pac?.nome || "Paciente").split(" ")[0]}`,
-    description: "Sessão online. Criada pelo app do consultório.",
-    start: { dateTime: ini.toISOString() }, end: { dateTime: fim.toISOString() },
-    visibility: "private", guestsCanSeeOtherGuests: false, guestsCanInviteOthers: false,
-    conferenceData: { createRequest: { requestId: String(s.id), conferenceSolutionKey: { type: "hangoutsMeet" } } },
-  };
-  if (comConvite) body.attendees = [{ email: pac.email, displayName: pac.nome || undefined }];
-  const H = { Authorization: `Bearer ${tk}`, "Content-Type": "application/json" };
-  const r = await fetch(`${GCAL}?conferenceDataVersion=1&sendUpdates=${comConvite ? "all" : "none"}`, { method: "POST", headers: H, body: JSON.stringify(body) });
-  const ev = await r.json();
-  if (!r.ok) { console.log("Google Agenda", ev); return null; }
-  let url: string | undefined = ev.hangoutLink;
-  for (let i = 0; i < 4 && !url; i++) {
-    await new Promise((ok) => setTimeout(ok, 1500));
-    const g = await (await fetch(`${GCAL}/${ev.id}`, { headers: H })).json();
-    url = g.hangoutLink;
-  }
-  if (!url) return null;
-  await admin.from("salas").upsert({ session_id: s.id, url, event_id: ev.id, inicio: s.inicio, convidado: comConvite });
-  return url;
-}
-// Mantém o Google Agenda igual ao app: apaga salas de sessões canceladas e move as remarcadas.
-async function sincronizarMeet() {
-  const tk = await gToken();
-  if (!tk) return 0;
-  const { data: ss } = await admin.from("salas").select("*, sessions(inicio,dur,status)");
-  let n = 0;
-  for (const x of ss || []) {
-    const s = x.sessions, H = { Authorization: `Bearer ${tk}`, "Content-Type": "application/json" };
-    if (!s || ["cancelada", "remarcada"].includes(s.status)) {
-      if (x.event_id) await fetch(`${GCAL}/${x.event_id}?sendUpdates=all`, { method: "DELETE", headers: H });
-      await admin.from("salas").delete().eq("session_id", x.session_id); n++;
-    } else if (x.inicio && new Date(x.inicio).getTime() !== new Date(s.inicio).getTime() && x.event_id) {
-      const ini = new Date(s.inicio), fim = new Date(ini.getTime() + (s.dur || 50) * 60000);
-      const r = await fetch(`${GCAL}/${x.event_id}?sendUpdates=all`, { method: "PATCH", headers: H, body: JSON.stringify({ start: { dateTime: ini.toISOString() }, end: { dateTime: fim.toISOString() } }) });
-      if (r.ok) { await admin.from("salas").update({ inicio: s.inicio }).eq("session_id", x.session_id); n++; }
-    }
-  }
-  return n;
 }
 // Gera a cobrança Pix (QR Code + copia e cola) e guarda no banco.
 // Com Mercado Pago: Pix dinâmico com confirmação automática. Sem ele: Pix pela chave da psicóloga (confirmação manual).

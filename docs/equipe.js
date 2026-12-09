@@ -2,122 +2,87 @@
 /* ===== Área da psicóloga e da secretária ===== */
 let wk = 0, ptab = 'geral', pq = '', pfil = 'ativo', PATS = [];
 
-/* ---------------- PAINEL ---------------- */
-VIEWS.painel = async () => {
-  const now = new Date(), mIni = new Date(now.getFullYear(), now.getMonth(), 1), d0 = startDay(now);
-  const [diasL, nxL, abertos, pagos, nAtivos, tasks, portal, amanha] = await Promise.all([
-    q(sb.from('sessions').select('*, patients(nome,tel)').gte('inicio', d0.toISOString()).lt('inicio', addDays(d0, 4).toISOString()).order('inicio')),
-    q(sb.from('sessions').select('*, patients(nome,tel)').eq('tipo', 'sessao').in('status', ['agendada', 'confirmada']).gte('inicio', new Date(now - 60 * 60000).toISOString()).order('inicio').limit(1)),
-    q(sb.from('sessions').select('id,inicio,valor,status,pago,pag_metodo,tipo, patients(nome)').eq('tipo', 'sessao').eq('pago', false).in('status', ['realizada', 'falta', 'agendada', 'confirmada']).lt('inicio', now.toISOString()).order('inicio')),
-    q(sb.from('sessions').select('valor,pago_em').eq('pago', true).gte('pago_em', mIni.toISOString())),
-    q(sb.from('patients').select('id,nasc,status').eq('status', 'ativo')),
-    q(sb.from('tasks').select('*').order('feito').order('created_at')),
-    q(sb.from('sessions').select('id,inicio,pago,pag_metodo,status,origem,cancelada_por,created_at, patients(nome)').eq('origem', 'paciente').gte('created_at', addDays(now, -3).toISOString()).order('created_at', { ascending: false }).limit(6)),
-    q(sb.from('sessions').select('id,inicio,status, patients(nome,tel)').eq('tipo', 'sessao').eq('status', 'agendada').gte('inicio', now.toISOString()).lte('inicio', new Date(now.getTime() + 864e5).toISOString()).order('inicio'))
-  ]);
-  const vivas = diasL.filter(s => !['cancelada', 'remarcada'].includes(s.status));
-  const hoje = vivas.filter(s => startDay(s.inicio).getTime() === d0.getTime());
-  const nx = nxL[0];
-  const recM = pagos.reduce((a, s) => a + +s.valor, 0);
-  const rec = abertos.filter(aReceber), aR = rec.reduce((a, s) => a + +s.valor, 0);
-  const venc = rec.filter(s => payStatus(s) === 'vencido');
-  const h = now.getHours(), sau = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
-  const nome = isPsi() ? first(String(INFO.nome || '').replace(/^(Dra?\.?\s+)/i, '')) : first(ME.nome || '');
-  // linha do tempo horizontal: 4 dias x horas
-  let h0 = 8, h1 = 21;
-  vivas.forEach(s => { const d = D(s.inicio); h0 = Math.min(h0, d.getHours()); h1 = Math.max(h1, Math.min(24, d.getHours() + 1)); });
-  const span = (h1 - h0) * 60, pos = d => ((D(d).getHours() - h0) * 60 + D(d).getMinutes()) / span * 100;
-  const dias = [0, 1, 2, 3].map(i => addDays(d0, i));
-  const nomeDia = (d, i) => i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
-  const chip = s => {
-    const l = pos(s.inicio), w = Math.max(6, (s.dur || 50) / span * 100);
-    if (s.tipo === 'bloqueio') return `<button class="tlc blk" style="left:${l}%;width:${w}%" data-a="openSession" data-id="${s.id}"><b>${esc(s.titulo || 'Bloqueado')}</b></button>`;
-    const pend = !s.pago && s.pag_metodo !== 'isento', agora = nx && nx.id === s.id;
-    return `<button class="tlc ${agora ? 'now' : pend ? 'pend' : ''}" style="left:${l}%;width:${w}%" data-a="openSession" data-id="${s.id}" title="${esc(s.patients?.nome)} · ${fHora(s.inicio)}"><b>${esc(s.patients?.nome)}</b><span>${fHora(s.inicio)} · ${pend ? 'a pagar' : s.modo}</span></button>`;
-  };
-  const marcas = [...Array(h1 - h0 + 1)].map((_, i) => h0 + i).filter((x, i) => i % 2 === 0);
-  const pnow = h >= h0 && h < h1 ? pos(now) : null;
-  const pend = [
-    ...portal.map(s => s.cancelada_por === 'sem_pagamento'
-      ? `<button class="pill" data-a="openSession" data-id="${s.id}"><span class="dot bad"></span><span class="grow">${esc(first(s.patients?.nome))} não pagou a reserva de ${fDT(s.inicio)}</span><span class="chev">›</span></button>`
-      : `<button class="pill" data-a="openSession" data-id="${s.id}"><span class="dot"></span><span class="grow">${esc(first(s.patients?.nome))} reservou ${fDT(s.inicio)}</span>${payTag(s)}</button>`),
-    ...amanha.map(s => `<div class="pill"><span class="dot warn"></span><span class="grow">Confirmar ${esc(first(s.patients?.nome))} · ${fDT(s.inicio)}</span><a class="btn sm" target="_blank" rel="noopener" href="${esc(waLink(s.patients?.tel, lembreteMsg(s)))}">WhatsApp</a></div>`),
-    ...venc.slice(0, 4).map(s => `<button class="pill" data-a="openSession" data-id="${s.id}"><span class="dot bad"></span><span class="grow">${esc(first(s.patients?.nome))} · sessão de ${fData(s.inicio)}</span><span class="nw num">${brl(s.valor)}</span></button>`)
-  ];
-  const tot = recM + aR, pct = tot ? Math.round(recM / tot * 100) : 100;
-  return `<div class="top"><h1>${sau}${nome ? `, <em>${esc(nome)}</em>` : ''}</h1>
-  <div class="row"><span class="chipi"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><small>Hoje</small>${now.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '')} · ${fHora(now)}</span></span>
-  <button data-a="newPatient">Novo paciente</button><button class="pri" data-a="newSession">+ Nova sessão</button></div></div>
-
-  <section class="card hojep">
-   <div class="hh"><h2>Agenda dos próximos dias <span class="cnt">${vivas.filter(s => s.tipo === 'sessao').length}</span></h2><a class="btn sm" href="#agenda">Abrir agenda ↗</a></div>
-   <div class="hb">
-    <div class="nextup">${nx ? `<small>A seguir · ${fHora(nx.inicio)}</small><b>${esc(nx.patients?.nome)}</b><span>${fDiaLongo(nx.inicio)} · ${nx.modo}</span>
-      <div class="row" style="margin-top:auto">${isPsi() && nx.modo === 'online' ? `<button class="pri sm" data-a="goRoom" data-id="${nx.id}">Entrar na sala →</button>` : ''}<button class="sm" data-a="openSession" data-id="${nx.id}">Detalhes</button></div>`
-      : `<small>A seguir</small><b>Agenda livre</b><span>Nenhuma sessão marcada.</span><div class="row" style="margin-top:auto"><button class="pri sm" data-a="newSession">Marcar sessão →</button></div>`}</div>
-    <div class="tl"><div class="tlh">${marcas.map(x => `<span style="left:${(x - h0) / (h1 - h0) * 100}%">${p2(x)}:00</span>`).join('')}${pnow != null ? `<i class="tlnowb" style="left:${pnow}%">${fHora(now)}</i>` : ''}</div>
-     ${dias.map((d, i) => `<div class="tlr"><span class="tld">${nomeDia(d, i)}<small>${d.getDate()}/${p2(d.getMonth() + 1)}</small></span><div class="tlt">${marcas.map(x => `<i class="tlg" style="left:${(x - h0) / (h1 - h0) * 100}%"></i>`).join('')}${vivas.filter(s => startDay(s.inicio).getTime() === d.getTime()).map(chip).join('')}${i === 0 && pnow != null ? `<i class="tlnow" style="left:${pnow}%"></i>` : ''}</div></div>`).join('')}
-    </div>
-   </div>
-  </section>
-
-  <div class="grid">
-   <section class="card sec c4"><h2><span>Financeiro <small class="mut">· ${now.toLocaleDateString('pt-BR', { month: 'long' })}</small></span><a class="btn sm ic" href="#financeiro" aria-label="Abrir financeiro">↗</a></h2>
-    <div class="giant">${brlh(recM)}</div><p class="mut sm" style="margin:2px 0 16px">recebido no mês</p>
-    <div class="split"><i style="width:${pct}%"></i><i style="width:${100 - pct}%"></i></div>
-    <div class="row between sm" style="margin-top:10px"><span><span class="dot ok"></span> Recebido ${brl(recM)}</span><span><span class="dot warn"></span> A receber ${brl(aR)}</span></div></section>
-   <section class="card sec c4"><h2><span>Hoje</span><a class="btn sm ic" href="#pacientes" aria-label="Abrir pacientes">↗</a></h2>
-    <div class="row" style="gap:28px;align-items:flex-end"><div><div class="giant">${hoje.filter(s => s.tipo === 'sessao').length}</div><p class="mut sm" style="margin:2px 0 0">sessões hoje</p></div><div><div class="giant">${nAtivos.length}</div><p class="mut sm" style="margin:2px 0 0">pacientes ativos</p></div></div>
-    <div class="list" style="margin-top:14px">${hoje.filter(s => s.tipo === 'sessao').map(s => `<div class="pill"><span class="nw num mut" style="width:44px">${fHora(s.inicio)}</span><span class="grow">${esc(s.patients?.nome)}</span><button class="ck ${s.status === 'realizada' ? 'on' : ''}" data-a="toggleDone" data-id="${s.id}" aria-label="Marcar como realizada" title="Realizada">${s.status === 'realizada' ? '✓' : ''}</button></div>`).join('')}</div></section>
-   <section class="card sec c4"><h2><span>Pendências ${pend.length ? `<span class="cnt">${pend.length}</span>` : ''}</span></h2><div class="list">${pend.join('') || '<div class="empty">Nada pendente.</div>'}</div></section>
-   <section class="card sec c12"><h2>Tarefas</h2><form data-f="task" class="row" style="flex-wrap:nowrap;margin-bottom:6px"><input name="texto" placeholder="Nova tarefa" required aria-label="Nova tarefa"><button class="pri">Adicionar</button></form>
-    <div class="list">${tasks.map(t => `<div class="pill"><button class="ck ${t.feito ? 'on' : ''}" data-a="taskToggle" data-id="${t.id}" data-v="${t.feito ? 0 : 1}" aria-label="Concluir">${t.feito ? '✓' : ''}</button><span class="grow" style="${t.feito ? 'text-decoration:line-through;color:var(--mut)' : ''}">${esc(t.texto)}</span><button class="sm ghost" data-a="taskDel" data-id="${t.id}" aria-label="Excluir tarefa">✕</button></div>`).join('')}</div></section>
-  </div>`;
-};
-
 const lembreteMsg = s => `Olá, ${first(s.patients?.nome)}! Passando para lembrar da nossa sessão ${fDiaLongo(s.inicio)} às ${fHora(s.inicio)}${s.modo === 'online' ? ' (online — o link fica no seu portal)' : ''}. Pode confirmar sua presença?`;
 ACT.toggleDone = async el => { const done = el.classList.contains('on'); await q(sb.from('sessions').update({ status: done ? 'agendada' : 'realizada' }).eq('id', el.dataset.id)); render(); };
 FORM.task = async (d, f) => { await q(sb.from('tasks').insert({ texto: d.texto })); f.reset(); render(); };
 ACT.taskToggle = async el => { await q(sb.from('tasks').update({ feito: el.dataset.v === '1' }).eq('id', el.dataset.id)); render(); };
 ACT.taskDel = async el => { await q(sb.from('tasks').delete().eq('id', el.dataset.id)); render(); };
 
-/* ---------------- AGENDA (grade de horários, como no Google Agenda) ---------------- */
+/* ---------------- AGENDA (tela principal, grande, como o Google Agenda) ---------------- */
 let agView = null, agDate = startDay(new Date());
-const HH = 54;
+const gSync = () => { if (ST?.google_email) fn('google', { acao: 'sync' }).catch(() => {}); };
 VIEWS.agenda = async () => {
   if (!agView) agView = innerWidth < 760 ? 'dia' : 'semana';
   const w0 = startWeek(agDate);
   const semana = [...Array(7)].map((_, i) => addDays(w0, i));
   const dias = agView === 'dia' ? [startDay(agDate)] : semana;
-  const ss = await q(sb.from('sessions').select('*, patients(nome,tel)').gte('inicio', w0.toISOString()).lt('inicio', addDays(w0, 7).toISOString()).order('inicio'));
+  const [ss, gb, pend] = await Promise.all([
+    q(sb.from('sessions').select('*, patients(nome,tel)').gte('inicio', w0.toISOString()).lt('inicio', addDays(w0, 7).toISOString()).order('inicio')),
+    (async () => { try { const r = await sb.from('google_busy').select('*').lt('inicio', addDays(w0, 7).toISOString()).gt('fim', w0.toISOString()); return (r && r.data) || []; } catch (_) { return []; } })(),
+    contaPendencias()
+  ]);
   let h0 = 7, h1 = 21;
   ss.forEach(s => { const d = D(s.inicio); h0 = Math.min(h0, d.getHours()); h1 = Math.max(h1, Math.min(24, d.getHours() + Math.ceil(((s.dur || 50) + d.getMinutes()) / 60))); });
   const horas = [...Array(h1 - h0)].map((_, i) => h0 + i);
+  const HH = Math.max(46, Math.floor((innerHeight - (innerWidth < 860 ? 300 : 230)) / Math.min(horas.length, 12)));
   const hoje = startDay(new Date()).getTime(), agora = new Date();
   const doDia = d => ss.filter(s => startDay(s.inicio).getTime() === d.getTime());
   const mes = s => D(s).toLocaleDateString('pt-BR', { month: 'long' });
-  const titulo = agView === 'dia' ? fDiaLongo(dias[0]) : (mes(semana[0]) === mes(semana[6]) ? `${semana[0].getDate()} a ${semana[6].getDate()} de ${mes(semana[6])}` : `${semana[0].getDate()} de ${mes(semana[0])} a ${semana[6].getDate()} de ${mes(semana[6])}`);
+  const titulo = agView === 'dia' ? fDiaLongo(dias[0]) : (mes(semana[0]) === mes(semana[6]) ? `${semana[0].getDate()} – ${semana[6].getDate()} de ${mes(semana[6])}` : `${semana[0].getDate()} de ${mes(semana[0])} – ${semana[6].getDate()} de ${mes(semana[6])}`);
+  const topo = d => ((D(d).getHours() - h0) * 60 + D(d).getMinutes()) / 60 * HH;
   const ev = s => {
-    const d = D(s.inicio), top = ((d.getHours() - h0) * 60 + d.getMinutes()) / 60 * HH, alt = Math.max(24, (s.dur || 50) / 60 * HH - 3);
-    if (s.tipo === 'bloqueio') return `<button class="ev blk" style="top:${top}px;height:${alt}px" data-a="openSession" data-id="${s.id}"><b>${esc(s.titulo || 'Bloqueado')}</b>${fHora(d)}</button>`;
+    const top = topo(s.inicio), alt = Math.max(24, (s.dur || 50) / 60 * HH - 3);
+    if (s.tipo === 'bloqueio') return `<button class="ev blk" style="top:${top}px;height:${alt}px" data-a="openSession" data-id="${s.id}"><b>${esc(s.titulo || 'Bloqueado')}</b>${fHora(s.inicio)}</button>`;
     const pend = !s.pago && s.pag_metodo !== 'isento', canc = ['cancelada', 'remarcada'].includes(s.status);
-    return `<button class="ev ${canc ? 'canc' : pend ? 'pend' : ''}" style="top:${top}px;height:${alt}px" data-a="openSession" data-id="${s.id}" title="${esc(s.patients?.nome)} · ${fHora(d)}"><b>${esc(s.patients?.nome)}</b>${fHora(d)} · ${s.modo}${pend && !canc ? ' · a pagar' : ''}</button>`;
+    const sit = canc ? s.status : pend ? 'aguardando pagamento' : s.status === 'confirmada' ? 'pago · confirmado' : 'pago';
+    return `<button class="ev ${canc ? 'canc' : pend ? 'pend' : ''}" style="top:${top}px;height:${alt}px" data-a="openSession" data-id="${s.id}" title="${esc(s.patients?.nome)} · ${fHora(s.inicio)} · ${sit}"><b>${esc(s.patients?.nome)}</b><span>${fHora(s.inicio)} · ${s.modo === 'online' ? 'online' : 'presencial'}</span><span class="sit">${sit}</span></button>`;
   };
+  const busy = d => gb.filter(g => D(g.inicio) < addDays(d, 1) && D(g.fim) > d).map(g => {
+    const a = Math.max(D(g.inicio).getTime(), d.getTime() + h0 * 36e5), b = Math.min(D(g.fim).getTime(), d.getTime() + h1 * 36e5);
+    if (b <= a) return '';
+    return `<div class="ev gbusy" style="top:${topo(new Date(a))}px;height:${Math.max(18, (b - a) / 36e5 * HH - 3)}px" title="Ocupado no Google Agenda">Google · ocupado</div>`;
+  }).join('');
+  const nHoje = ss.filter(s => s.tipo === 'sessao' && startDay(s.inicio).getTime() === hoje && !['cancelada', 'remarcada'].includes(s.status)).length;
   AFTER.push(() => { const b = $('.calb'); if (b) b.scrollTop = Math.max(0, ((dias.some(d => d.getTime() === hoje) ? agora.getHours() - 1 : 8) - h0) * HH); });
-  return `<div class="top"><div><p class="mut cap" style="margin:0 0 4px">${titulo}</p><h1>Agenda</h1></div>
-  <div class="row"><div class="seg" role="group" aria-label="Visualização"><button class="${agView === 'dia' ? 'on' : ''}" data-a="agView" data-v="dia">Dia</button><button class="${agView === 'semana' ? 'on' : ''}" data-a="agView" data-v="semana">Semana</button></div>
-  <button class="sm" data-a="agNav" data-n="-1" aria-label="Anterior">‹</button><button class="sm" data-a="agNav" data-n="0">Hoje</button><button class="sm" data-a="agNav" data-n="1" aria-label="Próximo">›</button>
-  <button data-a="gcal">Google Agenda</button><button data-a="newBlock">Bloquear</button><button class="vinho" data-a="newSession">Nova sessão</button></div></div>
+  return `<div class="agtop">
+   <div class="agt1"><h1>${titulo}</h1>
+    <div class="row agnav"><button class="sm" data-a="agNav" data-n="-1" aria-label="Anterior">‹</button><button class="sm" data-a="agNav" data-n="0">Hoje</button><button class="sm" data-a="agNav" data-n="1" aria-label="Próximo">›</button>
+    <div class="seg" role="group" aria-label="Visualização"><button class="${agView === 'dia' ? 'on' : ''}" data-a="agView" data-v="dia">Dia</button><button class="${agView === 'semana' ? 'on' : ''}" data-a="agView" data-v="semana">Semana</button></div></div></div>
+   <div class="row agacts">
+    <span class="chipi2">${nHoje} ${nHoje === 1 ? 'sessão' : 'sessões'} hoje</span>
+    ${pend ? `<button class="sm alerta" data-a="pendencias">${pend} ${pend === 1 ? 'pendência' : 'pendências'}</button>` : ''}
+    ${ST?.google_email ? `<span class="chipi2 ok" title="Sessões e compromissos sincronizados com ${esc(ST.google_email)}">Google Agenda ✓</span>` : (isPsi() ? `<a class="btn sm" href="#ajustes">Conectar Google</a>` : '')}
+    <button class="sm" data-a="newBlock">Bloquear</button><button class="vinho" data-a="newSession">+ Nova sessão</button></div>
+  </div>
   ${agView === 'dia' ? `<div class="daystrip">${semana.map(d => `<button class="${d.getTime() === startDay(agDate).getTime() ? 'on' : ''} ${doDia(d).some(s => s.tipo === 'sessao' && !['cancelada', 'remarcada'].includes(s.status)) ? 'tem' : ''}" data-a="agDay" data-d="${ymd(d)}"><span>${d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')}</span><b>${d.getDate()}</b></button>`).join('')}</div>` : ''}
-  <div class="cal" style="--dias:${dias.length};--hh:${HH}px">
+  <div class="cal big" style="--dias:${dias.length};--hh:${HH}px">
    <div class="calh"><div></div>${dias.map(d => `<div class="${d.getTime() === hoje ? 'hoje' : ''}">${d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')}<b>${d.getDate()}</b></div>`).join('')}</div>
    <div class="calb"><div class="calt" style="height:${horas.length * HH}px">${horas.map((h, i) => i ? `<span style="top:${i * HH}px">${p2(h)}:00</span>` : '').join('')}</div>
     ${dias.map(d => `<div class="cald" style="height:${horas.length * HH}px">${horas.map(h => `<button class="calc" data-a="newSession" data-dt="${ymd(d)}" data-h="${p2(h)}:00" aria-label="Nova sessão ${fDia(d)} às ${p2(h)}:00"></button>`).join('')}
-     ${doDia(d).map(ev).join('')}
-     ${d.getTime() === hoje && agora.getHours() >= h0 && agora.getHours() < h1 ? `<div class="agora" style="top:${((agora.getHours() - h0) * 60 + agora.getMinutes()) / 60 * HH}px"></div>` : ''}</div>`).join('')}
+     ${busy(d)}${doDia(d).map(ev).join('')}
+     ${d.getTime() === hoje && agora.getHours() >= h0 && agora.getHours() < h1 ? `<div class="agora" style="top:${topo(agora)}px"></div>` : ''}</div>`).join('')}
    </div></div>
-  <div class="legenda"><span><i style="background:var(--vinhoL);border-left:3px solid var(--vinho)"></i>Paga</span><span><i style="border:1px dashed var(--warn)"></i>A pagar</span><span><i style="background:var(--soft)"></i>Bloqueio</span><span>Clique num horário vazio para marcar uma sessão.</span></div>`;
+  <div class="legenda"><span><i class="lg-pago"></i>Pago</span><span><i class="lg-pend"></i>Aguardando pagamento</span><span><i class="lg-goo"></i>Ocupado no Google</span><span><i class="lg-blk"></i>Bloqueio</span><span class="mut">Clique num horário vazio para marcar.</span></div>`;
 };
+async function contaPendencias() { try { return (await listaPendencias()).length; } catch (_) { return 0; } }
+async function listaPendencias() {
+  const now = new Date();
+  const [abertos, portal, amanha] = await Promise.all([
+    q(sb.from('sessions').select('id,inicio,valor,status,pago,pag_metodo,tipo,origem, patients(nome)').eq('tipo', 'sessao').eq('pago', false).in('status', ['realizada', 'falta', 'agendada', 'confirmada']).lt('inicio', now.toISOString()).order('inicio')),
+    q(sb.from('sessions').select('id,inicio,pago,pag_metodo,status,origem,cancelada_por,created_at, patients(nome)').eq('origem', 'paciente').gte('created_at', addDays(now, -2).toISOString()).order('created_at', { ascending: false }).limit(6)),
+    q(sb.from('sessions').select('id,inicio,status,pago,pag_metodo, patients(nome,tel)').eq('tipo', 'sessao').eq('status', 'agendada').gte('inicio', now.toISOString()).lte('inicio', new Date(now.getTime() + 864e5).toISOString()).order('inicio'))
+  ]);
+  const venc = abertos.filter(aReceber).filter(s => payStatus(s) === 'vencido');
+  return [
+    ...portal.map(s => s.cancelada_por === 'sem_pagamento'
+      ? `<button class="pill" data-a="openSession" data-id="${s.id}"><span class="dot bad"></span><span class="grow">${esc(first(s.patients?.nome))} não pagou a reserva de ${fDT(s.inicio)} (horário liberado)</span></button>`
+      : `<button class="pill" data-a="openSession" data-id="${s.id}"><span class="dot"></span><span class="grow">${esc(first(s.patients?.nome))} reservou ${fDT(s.inicio)}</span>${payTag(s)}</button>`),
+    ...amanha.filter(s => s.pago || s.pag_metodo === 'isento').map(s => `<div class="pill"><span class="dot warn"></span><span class="grow">Ainda sem confirmação: ${esc(first(s.patients?.nome))} · ${fDT(s.inicio)}</span><a class="btn sm" target="_blank" rel="noopener" href="${esc(waLink(s.patients?.tel, lembreteMsg(s)))}">WhatsApp</a></div>`),
+    ...venc.slice(0, 6).map(s => `<button class="pill" data-a="openSession" data-id="${s.id}"><span class="dot bad"></span><span class="grow">${esc(first(s.patients?.nome))} · sessão de ${fData(s.inicio)} não paga</span><span class="nw num">${brl(s.valor)}</span></button>`)
+  ];
+}
+ACT.pendencias = async () => { const L = await listaPendencias(); openModal(`<h2>Pendências</h2><div class="list">${L.join('') || '<div class="empty">Nada pendente.</div>'}</div><div class="row end" style="margin-top:14px"><button data-a="close">Fechar</button></div>`); };
+VIEWS.painel = async () => { location.replace('#agenda'); return ''; };
 ACT.agView = el => { agView = el.dataset.v; render(); };
 ACT.agNav = el => { const n = +el.dataset.n; agDate = n ? addDays(agDate, n * (agView === 'dia' ? 1 : 7)) : startDay(new Date()); render(); };
 ACT.agDay = el => { agDate = parseYmd(el.dataset.d); render(); };
@@ -144,14 +109,17 @@ ACT.newSession = async el => {
   <label>Valor (R$)<input type="number" step="0.01" min="0" name="valor" id="valP" value="${p0.valor ?? ST?.valor_padrao ?? ''}"></label>
   <label>Repetir<select name="rep"><option value="0">Não repetir</option><option value="7">Toda semana</option><option value="14">A cada 15 dias</option></select></label>
   <label>Quantas vezes (com repetição)<input type="number" name="vezes" value="8" min="1" max="52"></label>
+  <label class="w chk"><input type="checkbox" name="avisar" checked> Enviar ao paciente o pedido de pagamento (WhatsApp e e-mail). O link da sessão só é liberado depois que ele pagar.</label>
   <div class="row end w"><button type="button" data-a="close">Cancelar</button><button class="pri">Agendar</button></div></form>`);
   $('#selP').onchange = e => { const o = e.target.selectedOptions[0]; if (o.dataset.v) $('#valP').value = o.dataset.v; };
 };
 FORM.newSession = async d => {
   const base = new Date(`${d.data}T${d.hora}`), rep = +d.rep, n = rep ? Math.max(1, Math.min(52, +d.vezes || 1)) : 1;
   const rows = [...Array(n)].map((_, i) => ({ patient_id: d.pid, inicio: addDays(base, i * rep).toISOString(), dur: +d.dur || 50, modo: d.modo, valor: +d.valor || 0 }));
-  await q(sb.from('sessions').insert(rows));
+  const novos = await q(sb.from('sessions').insert(rows).select('id'));
   closeModal(); toast(n > 1 ? `${n} sessões agendadas` : 'Sessão agendada'); render();
+  if (d.avisar && novos?.[0] && +d.valor > 0) fn('notificar', { tipo: 'agendamento', session_id: novos[0].id }).then(r => toast(r.whatsapp ? 'Pedido de pagamento enviado no WhatsApp' : r.enviado ? 'Pedido de pagamento enviado por e-mail' : 'Sessão salva (aviso ao paciente não enviado: WhatsApp/e-mail ainda não ligados)', !(r.whatsapp || r.enviado))).catch(() => {});
+  gSync();
 };
 ACT.newBlock = () => openModal(`<h2>Bloquear horário</h2><form data-f="newBlock" class="fg"><label class="w">Motivo<input name="titulo" placeholder="Supervisão, almoço, férias…" required></label><label>Data<input type="date" name="data" value="${ymd(new Date())}" required></label><label>Início<input type="time" name="hora" value="12:00" required></label><label>Duração (min)<input type="number" name="dur" value="60" min="10" max="1440"></label><div class="row end w"><button type="button" data-a="close">Cancelar</button><button class="pri">Bloquear</button></div></form>`);
 FORM.newBlock = async d => { await q(sb.from('sessions').insert({ tipo: 'bloqueio', titulo: d.titulo, inicio: new Date(`${d.data}T${d.hora}`).toISOString(), dur: +d.dur || 60, valor: 0 })); closeModal(); toast('Horário bloqueado'); render(); };
@@ -171,20 +139,22 @@ ACT.openSession = async el => {
   <div class="note" style="margin-top:16px"><span class="meta">Pagamento · ${brl(s.valor)}</span>${s.pago || s.pag_metodo === 'isento'
     ? `<div class="row between"><span>${s.pago ? `Pago${s.pag_metodo ? ' via ' + esc(s.pag_metodo) : ''}${s.pago_em ? ' em ' + fData(s.pago_em) : ''}` : 'Isento de cobrança'}</span><span class="row"><button class="sm" data-a="recibo" data-id="${s.id}">Recibo</button><button class="sm" data-a="unpay" data-id="${s.id}">Desfazer</button></span></div>`
     : `<div class="row"><select id="pm" style="max-width:190px" aria-label="Forma de pagamento"><option value="pix">Pix direto</option><option value="dinheiro">Dinheiro</option><option value="cartao">Cartão (maquininha)</option><option value="transferencia">Transferência</option><option value="isento">Isento</option></select><button class="sm" data-a="markPaid" data-id="${s.id}">Marcar como pago</button></div>
-       <div class="row" style="margin-top:10px"><button class="sm" data-a="pixNew" data-ids="${s.id}">Gerar Pix (QR Code)</button><button class="sm" data-a="payLink" data-id="${s.id}">Link de cartão</button><button class="sm" data-a="payLink" data-id="${s.id}" data-mail="1">Enviar link por e-mail</button></div>`}</div>
+       <div class="row" style="margin-top:10px"><button class="sm vinho" data-a="cobrar" data-id="${s.id}">Enviar pedido de pagamento</button><button class="sm" data-a="pixNew" data-ids="${s.id}">Gerar Pix (QR Code)</button><button class="sm" data-a="payLink" data-id="${s.id}">Link de cartão</button><button class="sm" data-a="payLink" data-id="${s.id}" data-mail="1">Enviar link por e-mail</button></div>`}</div>
   <form data-f="editSession" data-id="${s.id}" class="fg" style="margin-top:16px"><label>Data<input type="date" name="data" value="${ymd(d)}" required></label><label>Horário<input type="time" name="hora" value="${hm(d)}" required></label><label>Duração (min)<input type="number" name="dur" value="${s.dur}" min="10"></label><label>Modalidade<select name="modo">${['online', 'presencial'].map(m => `<option ${m === s.modo ? 'selected' : ''}>${m}</option>`).join('')}</select></label><label class="w">Valor (R$)<input type="number" step="0.01" min="0" name="valor" value="${s.valor}"></label>
   <div class="row end w"><button type="button" class="danger" data-a="delSession" data-id="${s.id}">Excluir</button><a class="btn" target="_blank" rel="noopener" href="${esc(waLink(s.patients?.tel, lembreteMsg(s)))}">WhatsApp</a>${isPsi() && s.modo === 'online' ? `<button type="button" data-a="goRoom" data-id="${s.id}">Entrar na sala</button>` : ''}<button class="pri">Salvar</button></div></form>`);
 };
 FORM.editSession = async (d, f) => {
   await q(sb.from('sessions').update({ inicio: new Date(`${d.data}T${d.hora}`).toISOString(), dur: +d.dur || 50, modo: d.modo, valor: +d.valor || 0, lembrete24: false, lembrete1: false }).eq('id', f.dataset.id));
-  closeModal(); toast('Sessão atualizada'); render();
+  closeModal(); toast('Sessão atualizada'); render(); gSync();
 };
-ACT.setStatus = async el => { await q(sb.from('sessions').update({ status: el.dataset.k }).eq('id', el.dataset.id)); toast('Situação: ' + el.dataset.k); await ACT.openSession(el); render(); };
+ACT.setStatus = async el => { await q(sb.from('sessions').update({ status: el.dataset.k }).eq('id', el.dataset.id)); toast('Situação: ' + el.dataset.k); await ACT.openSession(el); render(); gSync(); };
 ACT.markPaid = async el => {
   const m = $('#pm').value;
   await q(sb.from('sessions').update(m === 'isento' ? { pag_metodo: 'isento', pago: false } : { pago: true, pag_metodo: m, pago_em: new Date().toISOString() }).eq('id', el.dataset.id));
-  toast(m === 'isento' ? 'Marcada como isenta' : 'Pagamento registrado'); await ACT.openSession(el); render();
+  toast(m === 'isento' ? 'Marcada como isenta' : 'Pagamento registrado: link liberado'); await ACT.openSession(el); render();
+  if (m !== 'isento') fn('notificar', { tipo: 'pago', session_id: el.dataset.id }).catch(() => {});
 };
+ACT.cobrar = async el => { el.disabled = true; try { const r = await fn('notificar', { tipo: 'agendamento', session_id: el.dataset.id }); toast(r.whatsapp ? 'Enviado no WhatsApp' + (r.enviado ? ' e por e-mail' : '') : r.enviado ? 'Enviado por e-mail' : 'Não enviado: ligue o WhatsApp ou o e-mail em Ajustes', !(r.whatsapp || r.enviado)); } finally { el.disabled = false; } };
 ACT.unpay = async el => { await q(sb.from('sessions').update({ pago: false, pag_metodo: null, pago_em: null, mp_payment_id: null }).eq('id', el.dataset.id)); await ACT.openSession(el); render(); };
 ACT.payLink = async el => {
   el.disabled = true;
@@ -479,7 +449,7 @@ VIEWS.ajustes = async () => {
 async function loadIntegr() {
   const el = $('#integr'); if (!el) return;
   let s; try { s = await fn('notificar', { tipo: 'status' }); } catch (e) { el.innerHTML = `<div class="banner warn">As funções do servidor ainda não foram publicadas (${esc(e.message)}). Veja o passo 4 do guia de instalação.</div>`; return; }
-  const I = [['E-mails automáticos (Resend)', s.resend, 'Sem isso, lembretes e links de pagamento não são enviados por e-mail.'], ['Pagamentos (Mercado Pago)', s.mercadopago, 'Sem isso, registre os pagamentos manualmente.'], ['Confirmação automática de pagamento (webhook)', s.webhook, 'Recomendado para validar os avisos do Mercado Pago.'], ...(ST.sala_provedor === 'daily' ? [['Sala de vídeo dentro do app (Daily.co)', s.daily, 'Sem isso, a sala usa o Jitsi Meet gratuito.']] : [['Google Meet (chaves do Google no servidor)', s.google, 'Defina GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET (passo do Google no guia).'], ['Google Meet (sua conta conectada)', s.google_conta, 'Clique em “Conectar Google” acima.']]), ['Lembretes agendados', s.cron, 'Defina CRON_SECRET e agende a função lembretes.'], ['Endereço do app nos e-mails', !!s.app_url, 'Preencha “Endereço do app” acima ou a variável APP_URL.']];
+  const I = [['E-mails automáticos (Resend)', s.resend, 'Sem isso, lembretes e links de pagamento não são enviados por e-mail.'], ['Pagamentos (Mercado Pago)', s.mercadopago, 'Sem isso, registre os pagamentos manualmente.'], ['Confirmação automática de pagamento (webhook)', s.webhook, 'Recomendado para validar os avisos do Mercado Pago.'], ...(ST.sala_provedor === 'daily' ? [['Sala de vídeo dentro do app (Daily.co)', s.daily, 'Sem isso, a sala usa o Jitsi Meet gratuito.']] : [['Google Meet (chaves do Google no servidor)', s.google, 'Defina GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET (passo do Google no guia).'], ['Google Meet (sua conta conectada)', s.google_conta, 'Clique em “Conectar Google” acima.']]), ['Mensagens no WhatsApp (API da Meta)', s.whatsapp, 'Defina WA_TOKEN, WA_PHONE_ID e WA_VERIFY_TOKEN e aprove os 4 modelos de mensagem (veja o guia).'], ['Lembretes automáticos (a cada 15 min)', true, ''], ['Endereço do app nos e-mails', !!s.app_url, 'Preencha “Endereço do app” acima ou a variável APP_URL.']];
   el.innerHTML = I.map(([n, ok, t]) => `<div class="pill"><span class="tag ${ok ? 'p-pago' : 'p-pendente'}">${ok ? 'ativo' : 'não configurado'}</span><span class="grow"><b>${n}</b>${ok ? '' : `<br><span class="sm mut">${t}</span>`}</span></div>`).join('');
 }
 FORM.settings = async d => {

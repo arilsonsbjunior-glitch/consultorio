@@ -14,9 +14,9 @@ const ICON = {
   documentos: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'
 };
 const NAV = {
-  psicologo: [['painel', 'Painel'], ['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro', 'Finanças'], ['ajustes', 'Ajustes']],
-  secretaria: [['painel', 'Painel'], ['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro', 'Finanças'], ['ajustes', 'Conta']],
-  paciente: [['inicio', 'Início'], ['sessoes', 'Sessões'], ['pagamentos', 'Pagamentos', 'Pagar'], ['humor', 'Diário', 'Diário'], ['formularios', 'Formulários', 'Fichas'], ['documentos', 'Documentos', 'Docs']]
+  psicologo: [['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro', 'Finanças'], ['ajustes', 'Ajustes']],
+  secretaria: [['agenda', 'Agenda'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro', 'Finanças'], ['ajustes', 'Conta']],
+  paciente: [['inicio', 'Início'], ['sessoes', 'Agendar'], ['pagamentos', 'Pagamentos', 'Pagar'], ['humor', 'Diário', 'Diário']]
 };
 const ALLOW = {
   psicologo: ['painel', 'agenda', 'pacientes', 'paciente', 'financeiro', 'ajustes', 'sala'],
@@ -126,14 +126,14 @@ function route() {
   let h = decodeURIComponent(location.hash.slice(1));
   if (/access_token|error=|type=/.test(h)) h = '';
   h = h.split('?')[0].split('&')[0];
-  return h || (isStaff() ? 'painel' : 'inicio');
+  return h || (isStaff() ? 'agenda' : 'inicio');
 }
 let renderN = 0;
 async function render() {
   if (!ME || !$('#main')) return;
   const n = ++renderN;
   const r = route(), i = r.indexOf('-'), name = i > 0 ? r.slice(0, i) : r, arg = i > 0 ? r.slice(i + 1) : '';
-  const view = ALLOW[ME.role].includes(name) && VIEWS[name] ? name : (isStaff() ? 'painel' : 'inicio');
+  const view = ALLOW[ME.role].includes(name) && VIEWS[name] ? name : (isStaff() ? 'agenda' : 'inicio');
   const navBase = view === 'paciente' ? 'pacientes' : view === 'sala' ? (isStaff() ? 'agenda' : 'sessoes') : view;
   $$('.nav a').forEach(a => a.classList.toggle('on', a.dataset.k === navBase));
   if (/status=approved|collection_status=approved/.test(location.hash)) toast('Pagamento recebido! A confirmação aparece em instantes.');
