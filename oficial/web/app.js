@@ -50,11 +50,27 @@ function loginShell(conteudo) {
   $('#root').innerHTML = `<div class="login"><section class="lpane"><div class="lin">${conteudo}</div></section></div>`;
 }
 let LOGIN_TIPO = null, ASS = null;
+function diasMensalidade() { return (!ASS || ASS.isento || !ASS.pago_ate) ? null : Math.ceil((D(ASS.pago_ate + 'T23:59') - new Date()) / 864e5); }
 function avisoMensalidade() {
-  if (!ASS || ASS.isento || !ASS.pago_ate) return '';
-  const dias = Math.ceil((D(ASS.pago_ate + 'T23:59') - new Date()) / 864e5);
-  if (dias > 5) return '';
-  return `<div class="banner warn">${dias < 0 ? 'Sua mensalidade venceu' : dias === 0 ? 'Sua mensalidade vence hoje' : `Sua mensalidade vence em ${dias} ${dias === 1 ? 'dia' : 'dias'}`} (${brl(ASS.valor || 19.9)}/mês). Fale com o suporte da plataforma para renovar e não perder o acesso.</div>`;
+  const dias = diasMensalidade();
+  if (dias == null || ASS.assinatura === 'ativa' || dias > 7) return '';
+  const quando = dias < 0 ? 'Sua mensalidade venceu' : dias === 0 ? 'Seu período pago termina hoje' : `Seu período ${ASS.pagou ? 'pago' : 'grátis'} termina em ${dias} ${dias === 1 ? 'dia' : 'dias'}`;
+  return `<div class="banner warn row" style="justify-content:space-between;gap:12px"><span>${quando}. Ative o pagamento automático no cartão (${brl(ASS.valor || 19.9)}/mês) para continuar usando sem interrupção.</span><button class="sm vinho" data-a="assinar">Ativar agora</button></div>`;
+}
+ACT.assinar = async () => {
+  const r = await fn('assinatura', { acao: 'assinar' });
+  if (r?.url) location.href = r.url;
+};
+ACT.assCancelar = () => confirmBox('Cancelar o pagamento automático? Você continua usando até o fim do período já pago; depois disso, o acesso fica pausado até a mensalidade ser paga de novo.', async () => {
+  await fn('assinatura', { acao: 'cancelar' }); ASS = await q(sb.rpc('minha_assinatura')); toast('Pagamento automático cancelado'); render();
+}, 'Sim, cancelar');
+function telaMensalidade() {
+  const psi = ME.role === 'psicologo';
+  loginShell(`<div class="lbrand">${esc(INFO.app_nome || 'Paz na Psicologia')}</div>
+   <h1>Mensalidade em aberto</h1>
+   <p class="mut" style="margin:0 0 16px">${psi ? `Seu acesso está pausado porque a mensalidade de ${brl(ASS.valor || 19.9)} venceu em ${fData(ASS.pago_ate + 'T12:00')}. Seus pacientes, agenda e prontuários estão guardados em segurança. Ative o pagamento automático e o acesso volta assim que o Mercado Pago confirmar.` : 'O acesso deste consultório está pausado por falta de pagamento da mensalidade. Fale com a psicóloga responsável.'}</p>
+   ${psi ? '<button class="pri" data-a="assinar" style="width:100%">Pagar com cartão e reativar</button>' : ''}
+   <p class="sm mut" style="margin:14px 0 0">Dúvidas: <a href="mailto:arilson.sbjunior@gmail.com">arilson.sbjunior@gmail.com</a> · <a href="#" data-a="logout">Sair</a></p>`);
 }
 try { LOGIN_TIPO = localStorage.getItem('login-tipo'); } catch (_) { /* */ }
 const ICO_PRO = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M12 11v5M9.5 13.5h5"/></svg>';
@@ -269,6 +285,10 @@ async function boot() {
     if (ME.role === 'paciente' && ME.patient_id) { const pt = await q(sb.from('patients').select('nome,nome_social').eq('id', ME.patient_id).maybeSingle()); ME.nome = pt?.nome_social || pt?.nome || ''; }
     if (/access_token|error=/.test(location.hash)) history.replaceState(null, '', location.pathname);
     if (ME.role !== 'admin') { try { TERMOS_V = await q(sb.rpc('termos_versao_atual')); } catch (_) { TERMOS_V = null; } if (TERMOS_V && ME.termos_versao !== TERMOS_V) { telaTermos(); return; } }
+    if (['psicologo', 'secretaria'].includes(ME.role) && ASS && !ASS.isento && ASS.assinatura !== 'ativa' && (diasMensalidade() ?? 0) < -5) {
+      if (ME.role === 'psicologo' && ASS.assinatura === 'pendente') { try { await fn('assinatura', { acao: 'status' }); ASS = await q(sb.rpc('minha_assinatura')); } catch (_) { /* */ } }
+      if (ASS.assinatura !== 'ativa' && (diasMensalidade() ?? 0) < -5) { telaMensalidade(); return; }
+    }
     shell(); await render();
     tempoReal();
   } catch (e) { console.error(e); showLogin(e.message); }

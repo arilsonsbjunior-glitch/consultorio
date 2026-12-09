@@ -475,8 +475,15 @@ VIEWS.ajustes = async () => {
   const ics = `${C.SUPABASE_URL}/functions/v1/ics?token=${ST.ics_token}`;
   AFTER.push(loadIntegr);
   const F = [['app_nome', 'Nome do app / consultório'], ['nome', 'Seu nome (como aparece nos documentos)'], ['crp', 'CRP'], ['cpf', 'CPF (recibos / Receita Saúde)'], ['cidade', 'Cidade'], ['telefone', 'Telefone'], ['pix', 'Chave Pix (CPF, e-mail, telefone ou aleatória)'], ['pix_nome', 'Nome do recebedor do Pix'], ['pix_cidade', 'Cidade do recebedor do Pix'], ['app_url', 'Endereço do app (link usado nos e-mails)']];
+  if (!ASS?.isento && /(pendente)/.test(ASS?.assinatura || '')) { try { await fn('assinatura', { acao: 'status' }); ASS = await q(sb.rpc('minha_assinatura')); } catch (_) { /* */ } }
+  const dm = diasMensalidade();
+  const mens = ASS?.isento ? '' : `<section class="card sec"><h2>Sua mensalidade</h2>
+   <div class="row" style="justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap"><div style="display:grid;gap:4px">
+    <span>${ASS?.assinatura === 'ativa' ? '<span class="tag p-pago">Pagamento automático ativo</span>' : ASS?.assinatura === 'pendente' ? '<span class="tag s-teste">Aguardando confirmação do Mercado Pago</span>' : '<span class="tag p-vencido">Pagamento automático desligado</span>'}</span>
+    <span class="sm mut">${brl(ASS?.valor || 19.9)} por mês no cartão, cobrado pelo Mercado Pago. ${ASS?.pago_ate ? `Acesso garantido até ${fData(ASS.pago_ate + 'T12:00')}${dm != null && dm >= 0 && ASS?.assinatura !== 'ativa' ? ` (${dm} ${dm === 1 ? 'dia' : 'dias'})` : ''}.` : ''} Sem fidelidade: cancele quando quiser.</span></div>
+    ${ASS?.assinatura === 'ativa' ? '<button class="sm ghost danger" data-a="assCancelar">Cancelar pagamento automático</button>' : '<button class="vinho" data-a="assinar">Ativar pagamento no cartão</button>'}</div></section>`;
   return `<div class="top"><h1>Ajustes</h1><button data-a="logout">Sair</button></div>
-  <section class="glass sec"><h2>Consultório</h2><form data-f="settings" class="fg">${F.map(([k, l]) => `<label class="${k === 'app_url' ? 'w' : ''}">${l}<input name="${k}" value="${esc(ST[k] || '')}" ${k === 'app_url' ? `placeholder="${esc(appBase().replace(/\/$/, ''))}"` : ''}></label>`).join('')}
+  ${mens}<section class="glass sec"><h2>Consultório</h2><form data-f="settings" class="fg">${F.map(([k, l]) => `<label class="${k === 'app_url' ? 'w' : ''}">${l}<input name="${k}" value="${esc(ST[k] || '')}" ${k === 'app_url' ? `placeholder="${esc(appBase().replace(/\/$/, ''))}"` : ''}></label>`).join('')}
    <label>Duração padrão (min)<input type="number" name="dur_padrao" value="${ST.dur_padrao}" min="10"></label><label>Valor padrão (R$)<input type="number" step="0.01" name="valor_padrao" value="${ST.valor_padrao}"></label>
    <label>Antecedência para cancelar (horas)<input type="number" name="politica_cancel_h" value="${ST.politica_cancel_h}" min="0"></label>
    <label>Remarcações permitidas pelo portal (por sessão)<input type="number" name="max_remarcacoes" value="${ST.max_remarcacoes ?? 1}" min="0" max="5"></label>
