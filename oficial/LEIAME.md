@@ -222,3 +222,28 @@ Projetos grátis que ficam uma semana sem uso podem ser pausados, e aí é só r
   o link da sala sai só pelo app, 15 min antes e com pagamento confirmado. Sem Google conectado, a sala usa Jitsi (paz-<uuid>).
 - Auth: Site URL https://app.paznapsicologia.com.br e redirect https://app.paznapsicologia.com.br/**.
 - Banco do app oficial está vazio (0 pacientes, 0 sessões, 0 perfis).
+
+## Plataforma para várias psicólogas (atualização de 09/12/2026, tarde)
+
+**Como o dinheiro anda**
+- Cada psicóloga recebe as sessões direto na conta dela: Mercado Pago dela (Ajustes → Mercado Pago) ou confirmação manual ("Confirmar recebimento"), que libera a sala.
+- A plataforma cobra R$ 19,90/mês de cada psicóloga, com 30 dias grátis. Por enquanto o administrador registra o pagamento à mão ("Registrar mês pago"). A Agda é isenta.
+
+**Administração** (e-mail arilson.sbjunior@gmail.com, tabela `plataforma_admins`)
+- Entra pelo mesmo app e cai direto em "Plataforma". Não vê pacientes nem prontuários.
+- Uma aba por software (tabela `produtos`; hoje só "Gestão Psicoterapia"). Dentro: Visão geral (MRR, conversão do teste, churn, ticket médio, LTV, uso, gráficos de 12 meses), Pedidos de cadastro, Consultórios e Contatos.
+
+**Cadastro de psicóloga e termos**
+- Função `cadastro-psi` (JWT desligado): aprova na hora quando o CRP começa com a região do estado e tem 4 a 6 números depois da barra. CRP repetido em outro cadastro fica esperando o administrador.
+- A aprovação automática pode ser desligada no painel ("Pedidos de cadastro").
+- Termos de Uso (`termos.html`) e Política de Privacidade (`privacidade.html`): aceite obrigatório no cadastro e no primeiro acesso de qualquer pessoa (versão em `plataforma_config.termos_versao`; trocar a versão pede novo aceite).
+- Opcional no futuro: com o segredo `INFOSIMPLES_TOKEN`, a função também confirma no Conselho se o CRP está ativo.
+
+**Banco** — arquivos aplicados, nesta ordem: `multi.sql`, `assinatura.sql`, `plataforma.sql`, `termos.sql`.
+
+**Funções** — todas são montadas a partir de `supabase/fn2` (`montar.sh` gera `fn2/saida/`) e separam tudo por consultório (`clinica_id`). O teste dos lembretes retornou `consultorios: 1`.
+
+**Para o dono configurar**
+- Resend (e-mails), Google OAuth (Meet de cada psicóloga), WhatsApp Business.
+- Cobrança automática dos R$ 19,90 (Mercado Pago na conta do dono) quando o CNPJ estiver pronto.
+- Revisão dos termos por um advogado e do enquadramento fiscal por um contador.
