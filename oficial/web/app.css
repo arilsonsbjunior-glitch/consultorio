@@ -784,3 +784,9 @@ html,body{background:var(--fundo,#f4f0fc)!important}
 .pcard .tag{justify-self:start;margin-top:4px}
 div.pcard{cursor:default}div.pcard:hover{border-color:var(--line)}
 .pcard .danger{color:#c43a4b;padding:3px 8px;min-height:0}
+.recebe h2{margin-bottom:10px}
+.recebe2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.recebe2>div{border:1px solid var(--line);border-radius:6px;padding:14px 16px;display:grid;gap:6px;align-content:start;justify-items:start}
+.recebe2 p{margin:0}
+.recebe.ok{background:#f0faf4!important;border-color:#cdeedb!important}
+@media(max-width:760px){.recebe2{grid-template-columns:1fr}}

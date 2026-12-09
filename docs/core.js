@@ -40,7 +40,7 @@ const cxLabel = c => c === 'media' ? 'média' : (c || 'baixa');
 /* ---------- erros e chamadas ---------- */
 function traduz(m) {
   m = String(m || 'Algo deu errado');
-  if (/Database error saving new user|não autorizado/i.test(m)) return 'Este e-mail não está autorizado. Peça à sua psicóloga para cadastrá-lo.';
+  if (/Database error saving new user|não autorizado/i.test(m)) return (typeof LOGIN_TIPO !== 'undefined' && LOGIN_TIPO === 'pro') ? 'Este e-mail ainda não tem acesso. Se você é psicóloga, faça seu cadastro abaixo; se já fez, aguarde a aprovação (avisamos por e-mail).' : 'Este e-mail não está autorizado. Peça à sua psicóloga para cadastrá-lo.';
   if (/rate limit|security purposes|only request this/i.test(m)) return 'Muitas tentativas seguidas. Aguarde um minuto e tente de novo.';
   if (/JWT|not authenticated/i.test(m)) return 'Sua sessão expirou. Entre novamente.';
   if (/Failed to fetch|NetworkError/i.test(m)) return 'Sem conexão com o servidor. Verifique a internet.';

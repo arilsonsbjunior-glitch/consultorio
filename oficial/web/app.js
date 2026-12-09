@@ -1,6 +1,7 @@
 'use strict';
 /* ===== Inicialização, login, navegação e sala de vídeo ===== */
 const ICON = {
+  plataforma: '<path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/>',
   meus: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
   agendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4M12 13v5m-2.5-2.5h5"/>',
   pedidos: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
@@ -24,11 +25,13 @@ const NAV = {
   // Ajustes volta para o menu depois (a tela continua existindo).
   psicologo: [['agenda', 'Agenda'], ['agendamentos', 'Agendamentos'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro']],
   secretaria: [['agenda', 'Agenda'], ['agendamentos', 'Agendamentos'], ['pacientes', 'Pacientes'], ['financeiro', 'Financeiro']],
+  admin: [['plataforma', 'Plataforma']],
   paciente: [['meus', 'Agendamentos'], ['agendar', 'Agendar'], ['pedidos', 'Pedidos'], ['perfil', 'Meu perfil']]
 };
 const ALLOW = {
   psicologo: ['painel', 'agenda', 'agendamentos', 'pacientes', 'paciente', 'financeiro', 'ajustes', 'sala'],
   secretaria: ['painel', 'agenda', 'agendamentos', 'pacientes', 'paciente', 'financeiro', 'ajustes'],
+  admin: ['plataforma'],
   paciente: ['meus', 'agendar', 'pedidos', 'perfil', 'inicio', 'sessoes', 'pagamentos', 'formularios', 'documentos', 'sala']
 };
 
@@ -46,7 +49,13 @@ function loginShell(conteudo) {
   clearInterval(fraseTimer);
   $('#root').innerHTML = `<div class="login"><section class="lpane"><div class="lin">${conteudo}</div></section></div>`;
 }
-let LOGIN_TIPO = null;
+let LOGIN_TIPO = null, ASS = null;
+function avisoMensalidade() {
+  if (!ASS || ASS.isento || !ASS.pago_ate) return '';
+  const dias = Math.ceil((D(ASS.pago_ate + 'T23:59') - new Date()) / 864e5);
+  if (dias > 5) return '';
+  return `<div class="banner warn">${dias < 0 ? 'Sua mensalidade venceu' : dias === 0 ? 'Sua mensalidade vence hoje' : `Sua mensalidade vence em ${dias} ${dias === 1 ? 'dia' : 'dias'}`} (${brl(ASS.valor || 19.9)}/mês). Fale com o suporte da plataforma para renovar e não perder o acesso.</div>`;
+}
 try { LOGIN_TIPO = localStorage.getItem('login-tipo'); } catch (_) { /* */ }
 const ICO_PRO = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M12 11v5M9.5 13.5h5"/></svg>';
 const ICO_PAC = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>';
@@ -60,7 +69,7 @@ function showLogin(msg) {
      ${msg ? `<div class="banner warn" style="margin-bottom:14px">${esc(msg)}</div>` : ''}
      <div class="list">
       <button class="choice" data-a="loginTipo" data-t="pro" aria-label="Sou psicóloga ou da equipe do consultório">${ICO_PRO}<span class="grow"><b>Sou psicóloga</b><span>Profissional ou equipe do consultório</span></span><span aria-hidden="true">→</span></button>
-      <button class="choice" data-a="loginTipo" data-t="pac" aria-label="Sou paciente">${ICO_PAC}<span class="grow"><b>Sou paciente</b><span>Minhas sessões, pagamentos e diário</span></span><span aria-hidden="true">→</span></button>
+      <button class="choice" data-a="loginTipo" data-t="pac" aria-label="Sou paciente">${ICO_PAC}<span class="grow"><b>Sou paciente</b><span>Minhas sessões, agendamentos e pagamentos</span></span><span aria-hidden="true">→</span></button>
      </div>
      <p class="sm mut" style="margin:20px 0 0"><a href="privacidade.html">Privacidade</a>${window.DEMO ? ' · <a href="#" data-a="demoReset">Zerar dados de teste</a>' : ''}</p>`);
     return;
@@ -74,8 +83,31 @@ function showLogin(msg) {
    ${msg ? `<div class="banner warn" style="margin-bottom:14px">${esc(msg)}</div>` : ''}
    <form data-f="login" class="list"><label>E-mail<input type="email" name="email" autocomplete="email" required value="${window.DEMO ? demoEmail : ''}"></label>
    ${window.DEMO && pro ? '<label>Entrar como<select name="papel"><option value="psi">Psicóloga</option><option value="sec">Secretária</option></select></label>' : ''}
-   <button class="pri">${window.DEMO ? 'Entrar' : 'Receber link de acesso'}</button></form>`);
+   <button class="pri">${window.DEMO ? 'Entrar' : 'Receber link de acesso'}</button></form>
+   ${pro ? `<p class="sm" style="margin:22px 0 0">É psicóloga e ainda não tem acesso? <a href="#" data-a="cadPsi">Cadastre-se</a></p>` : ''}`);
 }
+// Cadastro de psicóloga: vira um pedido. Ela só entra depois que o CRP é conferido e o cadastro aprovado.
+const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
+ACT.cadPsi = () => loginShell(`
+   <button class="sm" data-a="loginTipo" data-t="pro" style="margin-bottom:18px">← Voltar</button>
+   <div class="lbrand">${esc(INFO.app_nome || 'Paz na Psicologia')} · Cadastro de psicóloga</div>
+   <h1>Cadastre-se</h1><p class="mut" style="margin:0 0 10px">Plataforma exclusiva para <b>psicoterapia</b>: agenda, pacientes, prontuário, pagamento das sessões e sala online. Mensalidade de R$ 19,90, com os primeiros 30 dias por nossa conta.</p><p class="mut" style="margin:0 0 18px">Conferimos o seu CRP no Cadastro Nacional do Conselho Federal de Psicologia. Assim que o cadastro for aprovado, você recebe por e-mail o link para entrar.</p>
+   <form data-f="cadPsi" class="list">
+    <label>Nome completo<input name="nome" required autocomplete="name"></label>
+    <label>E-mail profissional<input type="email" name="email" required autocomplete="email"></label>
+    <div class="row" style="flex-wrap:nowrap;gap:10px"><label class="grow">CRP (região/número)<input name="crp" required placeholder="06/123456" inputmode="numeric"></label><label style="width:110px">UF<select name="uf" required><option value=""></option>${UFS.map(u => `<option>${u}</option>`).join('')}</select></label></div>
+    <label>WhatsApp<input name="telefone" type="tel" autocomplete="tel" placeholder="(27) 99999-9999"></label>
+    <label>Cidade<input name="cidade" autocomplete="address-level2"></label>
+    <label class="chk"><input type="checkbox" name="aceita" checked> Aceito receber novidades e ofertas da plataforma por e-mail e WhatsApp (você pode sair quando quiser)</label>
+    <label class="chk"><input type="checkbox" name="decl" required> Declaro que sou psicóloga(o) com registro ativo no CRP e que vou usar a plataforma para atendimentos de psicoterapia</label>
+    <button class="pri">Enviar cadastro</button>
+    <p class="sm mut" style="margin:6px 0 0">Seus dados são tratados conforme a <a href="privacidade.html">política de privacidade</a>.</p>
+   </form>`);
+FORM.cadPsi = async (d, f) => {
+  if (window.DEMO) { f.outerHTML = '<div class="banner">Versão de teste: o cadastro não é enviado.</div>'; return; }
+  await q(sb.rpc('pedir_cadastro_psi', { p_nome: d.nome, p_email: d.email, p_crp: d.crp, p_uf: d.uf, p_telefone: d.telefone || '', p_cidade: d.cidade || '', p_aceita: !!d.aceita }));
+  f.outerHTML = `<div class="banner">Recebemos seu cadastro, <b>${esc(String(d.nome).split(' ')[0])}</b>! Vamos conferir o CRP ${esc(d.crp)} no Conselho e avisar em <b>${esc(d.email)}</b> assim que estiver aprovado.</div>`;
+};
 ACT.loginTipo = el => { LOGIN_TIPO = el.dataset.t || null; try { LOGIN_TIPO ? localStorage.setItem('login-tipo', LOGIN_TIPO) : localStorage.removeItem('login-tipo'); } catch (_) { /* */ } showLogin(); };
 FORM.login = async (d, f) => {
   const email = d.email.trim().toLowerCase();
@@ -90,7 +122,7 @@ ACT.logout = async () => { LOGIN_TIPO = null; try { localStorage.removeItem('log
 function shell() {
   clearInterval(fraseTimer);
   const nav = NAV[ME.role];
-  const papel = { psicologo: INFO.crp || 'Psicóloga', secretaria: 'Secretária', paciente: 'Paciente' }[ME.role];
+  const papel = { psicologo: INFO.crp || 'Psicóloga', secretaria: 'Secretária', paciente: 'Paciente', admin: 'Administração da plataforma' }[ME.role];
   const nm = INFO.app_nome || 'Consultório';
   const quem = ME.role === 'psicologo' ? (INFO.nome || ME.email) : (ME.nome || ME.email);
   const item = ([k, l]) => k === '#' ? `<span class="ngrp">${esc(l)}</span>` : `<a href="#${k}" data-k="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ''}</svg><span>${esc(l)}</span></a>`;
@@ -130,14 +162,14 @@ function route() {
   let h = decodeURIComponent(location.hash.slice(1));
   if (/access_token|error=|type=/.test(h)) h = '';
   h = h.split('?')[0].split('&')[0];
-  return h || (isStaff() ? 'agenda' : 'meus');
+  return h || (ME.role === 'admin' ? 'plataforma' : isStaff() ? 'agenda' : 'meus');
 }
 let renderN = 0;
 async function render() {
   if (!ME || !$('#main')) return;
   const n = ++renderN;
   const r = route(), i = r.indexOf('-'), name = i > 0 ? r.slice(0, i) : r, arg = i > 0 ? r.slice(i + 1) : '';
-  const view = ALLOW[ME.role].includes(name) && VIEWS[name] ? name : (isStaff() ? 'agenda' : 'meus');
+  const view = ALLOW[ME.role].includes(name) && VIEWS[name] ? name : (ME.role === 'admin' ? 'plataforma' : isStaff() ? 'agenda' : 'meus');
   const navBase = view === 'paciente' ? 'pacientes' : view === 'sala' ? (isStaff() ? 'agendamentos' : 'sessoes') : view;
   $$('.nav a').forEach(a => a.classList.toggle('on', a.dataset.k === navBase));
   if (/status=approved|collection_status=approved/.test(location.hash)) toast('Pagamento recebido! A confirmação aparece em instantes.');
@@ -145,7 +177,7 @@ async function render() {
   try {
     const html = await VIEWS[view](arg);
     if (n !== renderN) return;
-    $('#main').innerHTML = installBanner() + html;
+    $('#main').innerHTML = installBanner() + (isPsi() ? avisoMensalidade() : '') + html;
     AFTER.forEach(f => { try { f(); } catch (e) { console.error(e); } });
     const tb = $('.tabs .on'); if (tb) tb.scrollIntoView({ block: 'nearest', inline: 'center' });
   } catch (e) {
@@ -209,7 +241,10 @@ async function boot() {
     if (!p) { await sb.auth.signOut(); showLogin('Seu acesso ainda não foi liberado. Fale com a sua psicóloga.'); return; }
     ME = p;
     INFO = (await q(sb.rpc('public_info'))) || {};
-    if (isStaff()) ST = await q(sb.from('settings').select('*').eq('id', 1).single());
+    if (ME.role === 'admin') INFO = { app_nome: 'Paz na Psicologia', nome: 'Administração' };
+    if (INFO.clinica_status === 'bloqueada') { await sb.auth.signOut(); showLogin('Este consultório está bloqueado. Fale com o suporte da plataforma.'); return; }
+    if (isStaff()) ST = await q(sb.from('settings').select('*').eq('clinica_id', ME.clinica_id).single());
+    if (ME.role === 'psicologo') { try { ASS = await q(sb.rpc('minha_assinatura')); } catch (_) { ASS = null; } }
     if (ME.role === 'paciente' && ME.patient_id) { const pt = await q(sb.from('patients').select('nome,nome_social').eq('id', ME.patient_id).maybeSingle()); ME.nome = pt?.nome_social || pt?.nome || ''; }
     if (/access_token|error=/.test(location.hash)) history.replaceState(null, '', location.pathname);
     shell(); await render();

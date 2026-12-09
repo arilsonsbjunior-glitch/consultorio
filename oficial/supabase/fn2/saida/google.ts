@@ -1,0 +1,181 @@
+// Plataforma Paz na Psicologia — várias psicólogas; tudo filtrado pelo consultório (clinica_id).
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+};
+const json = (b: unknown, s = 200) =>
+  new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
+const env = (k: string) => Deno.env.get(k) ?? "";
+const admin = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
+// deno-lint-ignore no-explicit-any
+type Any = any;
+function handler(fn: (req: Request) => Promise<Response>) {
+  Deno.serve(async (req) => {
+    if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+    try { return await fn(req); } catch (e) {
+      console.error(e);
+      return json({ erro: String((e as Error)?.message || e) }, 500);
+    }
+  });
+}
+async function cfg(cid: string): Promise<Any> {
+  const { data } = await admin.from("settings").select("*").eq("clinica_id", cid).single();
+  return data;
+}
+const appUrl = (st: Any) => (env("APP_URL") || st?.app_url || "").replace(/\/$/, "");
+async function who(req: Request): Promise<Any | null> {
+  const t = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!t) return null;
+  const { data } = await admin.auth.getUser(t);
+  if (!data?.user) return null;
+  const { data: p } = await admin.from("profiles").select("*").eq("id", data.user.id).maybeSingle();
+  if (!p) return null;
+  if (p.clinica_id) {
+    const { data: c } = await admin.from("clinicas").select("status").eq("id", p.clinica_id).maybeSingle();
+    if (c?.status !== "ativa") return null;
+  }
+  return p;
+}
+const ehEquipe = (me: Any, cid: string) => ["psicologo", "secretaria"].includes(me.role) && me.clinica_id === cid;
+const brl = (n: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(n) || 0);
+const esc = (s: unknown) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+function quando(iso: string, tz = "America/Sao_Paulo") {
+  return new Date(iso).toLocaleString("pt-BR", { timeZone: tz, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+}
+const curto = (iso: string, tz = "America/Sao_Paulo") => new Date(iso).toLocaleString("pt-BR", { timeZone: tz, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(".", "");
+const primeiro = (n: unknown) => String(n ?? "").trim().split(" ")[0] || "tudo bem";
+const nomePsi = (st: Any) => String(st?.nome || "sua psicóloga");
+// ---- Google Agenda + Meet (conta Google de cada psicóloga) ----
+async function gToken(cid: string): Promise<string | null> {
+  if (!env("GOOGLE_CLIENT_ID") || !env("GOOGLE_CLIENT_SECRET")) return null;
+  const { data } = await admin.from("google_auth").select("refresh_token").eq("clinica_id", cid).maybeSingle();
+  if (!data?.refresh_token) return null;
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), refresh_token: data.refresh_token, grant_type: "refresh_token" }),
+  });
+  const j = await r.json();
+  if (!r.ok) { console.log("Google token", j); return null; }
+  return j.access_token;
+}
+const GCAL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+// Cada sessão tem o seu evento e a sua sala do Meet. O paciente nunca é convidado pelo Google:
+// o link só aparece para ele no app, 15 minutos antes e com o pagamento confirmado.
+async function garantirEvento(s: Any, pac: Any, tk?: string | null): Promise<string | null> {
+  const { data: ex } = await admin.from("salas").select("*").eq("session_id", s.id).maybeSingle();
+  if (ex?.event_id) return ex.url || null;
+  tk = tk ?? await gToken(s.clinica_id);
+  if (!tk) return null;
+  const H = { Authorization: `Bearer ${tk}`, "Content-Type": "application/json" };
+  const online = s.modo === "online";
+  const ini = new Date(s.inicio), fim = new Date(ini.getTime() + (s.dur || 50) * 60000);
+  const body: Any = {
+    summary: `Sessão · ${primeiro(pac?.nome || "Paciente")}`,
+    description: `Sessão ${online ? "online" : "presencial"}. Criada pelo app Paz na Psicologia.`,
+    start: { dateTime: ini.toISOString() }, end: { dateTime: fim.toISOString() },
+    visibility: "private", guestsCanSeeOtherGuests: false, guestsCanInviteOthers: false,
+    extendedProperties: { private: { paz_sessao: String(s.id) } },
+  };
+  if (online) body.conferenceData = { createRequest: { requestId: String(s.id), conferenceSolutionKey: { type: "hangoutsMeet" } } };
+  const r = await fetch(`${GCAL}?conferenceDataVersion=1&sendUpdates=none`, { method: "POST", headers: H, body: JSON.stringify(body) });
+  const ev = await r.json();
+  if (!r.ok) { console.log("Google Agenda", ev); return null; }
+  let url: string | undefined = ev.hangoutLink;
+  for (let i = 0; online && i < 4 && !url; i++) {
+    await new Promise((ok) => setTimeout(ok, 1500));
+    url = (await (await fetch(`${GCAL}/${ev.id}`, { headers: H })).json()).hangoutLink;
+  }
+  await admin.from("salas").upsert({ session_id: s.id, url: url || null, event_id: ev.id, inicio: s.inicio, convidado: false });
+  return url || null;
+}
+// Sincroniza um consultório nos dois sentidos (app → Google e Google → app)
+async function sincronizarGoogle(cid: string): Promise<Any> {
+  const tk = await gToken(cid);
+  if (!tk) return { google: false };
+  const H = { Authorization: `Bearer ${tk}`, "Content-Type": "application/json" };
+  let removidos = 0, movidos = 0, criados = 0;
+  const { data: ss } = await admin.from("salas").select("*, sessions!inner(inicio,dur,status,clinica_id)").eq("sessions.clinica_id", cid);
+  for (const x of ss || []) {
+    const s = x.sessions;
+    if (!s || ["cancelada", "remarcada"].includes(s.status)) {
+      if (x.event_id) await fetch(`${GCAL}/${x.event_id}?sendUpdates=none`, { method: "DELETE", headers: H });
+      await admin.from("salas").delete().eq("session_id", x.session_id); removidos++;
+    } else if (x.inicio && x.event_id && new Date(x.inicio).getTime() !== new Date(s.inicio).getTime()) {
+      const ini = new Date(s.inicio), fim = new Date(ini.getTime() + (s.dur || 50) * 60000);
+      const r = await fetch(`${GCAL}/${x.event_id}?sendUpdates=none`, { method: "PATCH", headers: H, body: JSON.stringify({ start: { dateTime: ini.toISOString() }, end: { dateTime: fim.toISOString() } }) });
+      if (r.ok) { await admin.from("salas").update({ inicio: s.inicio }).eq("session_id", x.session_id); movidos++; }
+    }
+  }
+  const agora = Date.now(), ate = agora + 60 * 864e5;
+  const { data: fut } = await admin.from("sessions").select("*, patients(nome,email)").eq("clinica_id", cid).eq("tipo", "sessao")
+    .in("status", ["agendada", "confirmada"]).gte("inicio", new Date(agora - 3600000).toISOString()).lte("inicio", new Date(ate).toISOString());
+  const { data: tem } = await admin.from("salas").select("session_id").in("session_id", (fut || []).map((s: Any) => s.id));
+  const ja = new Set((tem || []).map((x: Any) => x.session_id));
+  for (const s of fut || []) if (!ja.has(s.id)) { try { await garantirEvento(s, s.patients, tk); criados++; } catch (e) { console.log("Google evento", e); } }
+  const { data: nossos } = await admin.from("salas").select("event_id, sessions!inner(clinica_id)").eq("sessions.clinica_id", cid);
+  const ids = new Set((nossos || []).map((x: Any) => x.event_id));
+  const q = new URLSearchParams({ timeMin: new Date(agora).toISOString(), timeMax: new Date(ate).toISOString(), singleEvents: "true", maxResults: "2500", orderBy: "startTime" });
+  const r = await fetch(`${GCAL}?${q}`, { headers: H });
+  const j = await r.json();
+  if (!r.ok) { console.log("Google leitura", j); return { google: true, removidos, movidos, criados, ocupados: null }; }
+  const st = await cfg(cid);
+  const dia = (d: string) => new Date(`${d}T00:00:00${st?.tz === "America/Sao_Paulo" ? "-03:00" : "Z"}`).toISOString();
+  const busy = (j.items || []).filter((e: Any) => e.status !== "cancelled" && e.transparency !== "transparent" && !ids.has(e.id) && !e.extendedProperties?.private?.paz_sessao)
+    .map((e: Any) => ({ clinica_id: cid, inicio: e.start?.dateTime || dia(e.start?.date), fim: e.end?.dateTime || dia(e.end?.date) }))
+    .filter((b: Any) => b.inicio && b.fim);
+  await admin.from("google_busy").delete().eq("clinica_id", cid);
+  if (busy.length) await admin.from("google_busy").insert(busy);
+  return { google: true, removidos, movidos, criados, ocupados: busy.length };
+}
+// Conecta a conta Google de cada psicóloga (Agenda + Meet).
+// POST {acao:'conectar'|'desconectar'|'sync'}; GET ?code=&state= é a volta do Google.
+handler(async (req) => {
+  const volta = `${env("SUPABASE_URL")}/functions/v1/google`;
+  const u = new URL(req.url);
+  if (req.method === "GET") {
+    const code = u.searchParams.get("code"), state = u.searchParams.get("state");
+    const { data: ga } = state ? await admin.from("google_auth").select("clinica_id").eq("estado", state).maybeSingle() : { data: null };
+    const st = ga?.clinica_id ? await cfg(ga.clinica_id) : null;
+    const app = appUrl(st) || "/";
+    if (!code || !ga?.clinica_id) return Response.redirect(`${app}/#ajustes`, 302);
+    const r = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ code, client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), redirect_uri: volta, grant_type: "authorization_code" }),
+    });
+    const t = await r.json();
+    if (!r.ok || !t.refresh_token) { console.log("Google troca", t); return Response.redirect(`${app}/#ajustes`, 302); }
+    const me = await (await fetch("https://www.googleapis.com/oauth2/v2/userinfo", { headers: { Authorization: `Bearer ${t.access_token}` } })).json();
+    await admin.from("google_auth").update({ refresh_token: t.refresh_token, estado: null, updated_at: new Date().toISOString() }).eq("clinica_id", ga.clinica_id);
+    await admin.from("settings").update({ google_email: me.email || "conectada", sala_provedor: "meet" }).eq("clinica_id", ga.clinica_id);
+    try { await sincronizarGoogle(ga.clinica_id); } catch (e) { console.log("Google sync", e); }
+    return Response.redirect(`${app}/#ajustes`, 302);
+  }
+  const me = await who(req);
+  const { acao } = await req.json();
+  if (!me?.clinica_id) return json({ erro: "Sem permissão" }, 403);
+  const cid = me.clinica_id;
+  if (acao === "sync") {
+    if (!ehEquipe(me, cid)) return json({ erro: "Sem permissão" }, 403);
+    return json(await sincronizarGoogle(cid));
+  }
+  if (me.role !== "psicologo") return json({ erro: "Só a psicóloga pode conectar a conta Google" }, 403);
+  if (acao === "desconectar") {
+    await admin.from("google_auth").update({ refresh_token: null, estado: null }).eq("clinica_id", cid);
+    await admin.from("settings").update({ google_email: null }).eq("clinica_id", cid);
+    return json({ ok: true });
+  }
+  if (!env("GOOGLE_CLIENT_ID") || !env("GOOGLE_CLIENT_SECRET")) return json({ erro: "A conexão com o Google ainda não foi ativada na plataforma." }, 400);
+  const estado = crypto.randomUUID();
+  const { data: ja } = await admin.from("google_auth").select("id").eq("clinica_id", cid).maybeSingle();
+  if (ja) await admin.from("google_auth").update({ estado }).eq("clinica_id", cid);
+  else await admin.from("google_auth").insert({ clinica_id: cid, estado });
+  const p = new URLSearchParams({
+    client_id: env("GOOGLE_CLIENT_ID"), redirect_uri: volta, response_type: "code", access_type: "offline", prompt: "consent",
+    scope: "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.email", state: estado,
+  });
+  return json({ url: `https://accounts.google.com/o/oauth2/v2/auth?${p}` });
+});

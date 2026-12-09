@@ -138,7 +138,7 @@ ACT.openSession = async el => {
   <div><span class="sm mut">Situação</span><div class="row" style="margin-top:6px">${['agendada', 'confirmada', 'realizada', 'falta', 'cancelada'].map(k => `<button type="button" class="sm ${s.status === k ? 'pri' : ''}" data-a="setStatus" data-id="${s.id}" data-k="${k}">${k}</button>`).join('')}</div></div>
   <div class="note" style="margin-top:16px"><span class="meta">Pagamento · ${brl(s.valor)}</span>${s.pago || s.pag_metodo === 'isento'
     ? `<div class="row between"><span>${s.pago ? `Pago${s.pag_metodo ? ' via ' + esc(s.pag_metodo) : ''}${s.pago_em ? ' em ' + fData(s.pago_em) : ''}` : 'Isento de cobrança'}</span><span class="row"><button class="sm" data-a="recibo" data-id="${s.id}">Recibo</button>${s.pago ? '' : `<button class="sm" data-a="unpay" data-id="${s.id}">Voltar a cobrar</button>`}</span></div>`
-    : `<p class="sm mut" style="margin:6px 0 0">A sessão fica paga sozinha quando o Pix cai no Mercado Pago.</p>
+    : `${ST?.mp_conectado ? '<p class="sm mut" style="margin:6px 0 0">A sessão fica paga sozinha quando o pagamento cai no Mercado Pago.</p>' : `<p class="sm mut" style="margin:6px 0 0">Recebeu o Pix na sua conta? Confirme aqui e a sala é liberada para o paciente.</p><div class="row" style="margin-top:8px"><button class="sm vinho" data-a="recebido" data-id="${s.id}">Confirmar recebimento</button></div>`}
        <div class="row" style="margin-top:10px"><button class="sm vinho" data-a="cobrar" data-id="${s.id}">Enviar pedido de pagamento</button><button class="sm" data-a="pixNew" data-ids="${s.id}">Gerar Pix (QR Code)</button><button class="sm" data-a="payLink" data-id="${s.id}">Link de cartão</button><button class="sm" data-a="payLink" data-id="${s.id}" data-mail="1">Enviar link por e-mail</button><button class="sm ghost" data-a="isentar" data-id="${s.id}">Sessão sem cobrança</button></div>`}</div>
   <form data-f="editSession" data-id="${s.id}" class="fg" style="margin-top:16px"><label>Data<input type="date" name="data" value="${ymd(d)}" required></label><label>Horário<input type="time" name="hora" value="${hm(d)}" required></label><label>Duração (min)<input type="number" name="dur" value="${s.dur}" min="10"></label><label>Modalidade<select name="modo">${['online', 'presencial'].map(m => `<option ${m === s.modo ? 'selected' : ''}>${m}</option>`).join('')}</select></label><label class="w">Valor (R$)<input type="number" step="0.01" min="0" name="valor" value="${s.valor}"></label>
   <div class="row end w"><button type="button" class="danger" data-a="delSession" data-id="${s.id}">Excluir</button><a class="btn" target="_blank" rel="noopener" href="${esc(waLink(s.patients?.tel, lembreteMsg(s)))}">WhatsApp</a>${isPsi() && s.modo === 'online' ? `<button type="button" data-a="goRoom" data-id="${s.id}">Entrar na sala</button>` : ''}<button class="pri">Salvar</button></div></form>`);
@@ -148,6 +148,11 @@ FORM.editSession = async (d, f) => {
   closeModal(); toast('Sessão atualizada'); render(); gSync();
 };
 ACT.setStatus = async el => { await q(sb.from('sessions').update({ status: el.dataset.k }).eq('id', el.dataset.id)); toast('Situação: ' + el.dataset.k); await ACT.openSession(el); render(); gSync(); };
+ACT.recebido = el => confirmBox('Confirmar que o pagamento desta sessão caiu na sua conta? A sala fica liberada para o paciente.', async () => {
+  await q(sb.from('sessions').update({ pago: true, pag_metodo: 'pix', pago_em: new Date().toISOString() }).eq('id', el.dataset.id));
+  fn('notificar', { tipo: 'pago', session_id: el.dataset.id }).catch(() => {});
+  toast('Pagamento confirmado: sala liberada'); closeModal(); render();
+}, 'Confirmar', false);
 ACT.isentar = async el => {
   if (!confirm('Marcar esta sessão como sem cobrança? O link fica liberado sem pagamento.')) return;
   await q(sb.from('sessions').update({ pag_metodo: 'isento', pago: false }).eq('id', el.dataset.id));
@@ -431,7 +436,12 @@ VIEWS.financeiro = async () => {
    <div class="finnums"><div><span class="mut sm">Este mês, até hoje</span><b>${brl(atual.v)}</b>${varia === null ? '' : `<span class="sm ${varia >= 0 ? 'p-pago' : 'p-vencido'}">${varia >= 0 ? '+' : ''}${varia}% sobre o mês passado</span>`}</div>
    <div><span class="mut sm">Mês passado</span><b>${brl(ant.v)}</b></div><div><span class="mut sm">Últimos 12 meses</span><b>${brl(tot12)}</b></div><div><span class="mut sm">Média por sessão</span><b>${brl(n12 ? tot12 / n12 : 0)}</b></div></div>
    <div class="barras">${meses.map((m, i) => `<div class="barra${i === 11 ? ' atual' : ''}" title="${mesNome(m.d)}: ${brl(m.v)} (${m.n} ${m.n === 1 ? 'sessão' : 'sessões'})"><span class="bv">${m.v ? NF.format(Math.round(m.v)) : ''}</span><i style="height:${Math.round(m.v / max * 100)}%"></i><span class="bm">${mesNome(m.d)}</span></div>`).join('')}</div>${porAno}</section>`;
-  return `<div class="top"><h1>Financeiro</h1></div>
+  const comoRecebe = ST?.mp_conectado
+    ? `<section class="card sec recebe ok"><b>Recebimento automático ligado.</b> Os pacientes pagam por Pix ou cartão no app, o dinheiro cai na sua conta do Mercado Pago e a sala é liberada sozinha.</section>`
+    : `<section class="card sec recebe"><h2>Como você recebe dos pacientes</h2>
+       <div class="recebe2"><div><b>1. Automático (recomendado)</b><p class="sm mut">Conecte a sua conta do Mercado Pago. O paciente paga por Pix ou cartão dentro do app, o dinheiro cai direto na <b>sua</b> conta e a sala é liberada na hora, sem você fazer nada.</p><a class="btn sm vinho" href="#ajustes">Conectar Mercado Pago</a></div>
+       <div><b>2. Manual</b><p class="sm mut">O paciente paga pelo Pix da sua chave (cadastre em Ajustes). Quando o dinheiro entrar no seu banco, abra a sessão e clique em <b>Confirmar recebimento</b>: a sala é liberada para ele.</p></div></div></section>`;
+  return `<div class="top"><h1>Financeiro</h1></div>${comoRecebe}
   ${hist}
   <h2 style="margin-top:8px">Por paciente</h2>
   <p class="mut" style="margin:0">${totAtr ? `${totAtr} ${totAtr === 1 ? 'paciente com pagamento atrasado' : 'pacientes com pagamento atrasado'} · ` : ''}${brl(totAb)} em aberto no total</p>
@@ -460,7 +470,7 @@ ACT.csv = async () => {
 const WD = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 VIEWS.ajustes = async () => {
   if (!isPsi()) return `<div class="top"><h1>Conta</h1></div><section class="glass sec"><p>Você está conectada como <b>${esc(ME.email)}</b> (secretária).</p><button data-a="logout">Sair</button></section>`;
-  ST = await q(sb.from('settings').select('*').eq('id', 1).single());
+  ST = await q(sb.from('settings').select('*').eq('clinica_id', ME.clinica_id).single());
   const [team, inv, aud] = await Promise.all([q(sb.from('profiles').select('*').neq('role', 'paciente')), q(sb.from('invites').select('*')), q(sb.from('audit').select('*, patients(nome)').order('em', { ascending: false }).limit(15))]);
   const ics = `${C.SUPABASE_URL}/functions/v1/ics?token=${ST.ics_token}`;
   AFTER.push(loadIntegr);
@@ -481,6 +491,10 @@ VIEWS.ajustes = async () => {
     <div class="grow"><b style="font-weight:600">Google Meet</b><br><span class="sm mut">${ST.google_email ? `Conectado à conta <b>${esc(ST.google_email)}</b>. Cada sessão paga ganha um link próprio do Meet, que aparece no seu Google Agenda e chega ao paciente por convite do Google.` : 'Conecte sua conta Google. As salas saem do seu Meet e as sessões pagas entram sozinhas no seu Google Agenda.'}</span></div>
     ${ST.google_email ? '<button class="sm" data-a="gDesc">Desconectar</button>' : '<button class="vinho" data-a="gCon">Conectar Google</button>'}</div>
    <label style="margin-top:14px;max-width:340px">Onde as sessões online acontecem<select data-a="salaProv"><option value="meet" ${(ST.sala_provedor || 'meet') === 'meet' ? 'selected' : ''}>Google Meet (recomendado)</option><option value="daily" ${ST.sala_provedor === 'daily' ? 'selected' : ''}>Sala dentro do app (Daily.co)</option></select></label></section>
+  <section class="card sec"><h2>Pagamentos online (Mercado Pago)</h2>
+   ${ST.mp_conectado ? `<p><span class="tag p-pago">conectado</span> Os pagamentos dos seus pacientes caem direto na sua conta do Mercado Pago.</p><div class="row"><button class="sm" data-a="mpTrocar">Trocar as chaves</button><button class="sm danger" data-a="mpDesc">Desconectar</button></div>`
+     : `<p class="mut sm" style="margin-top:-6px">Com o Mercado Pago conectado, o paciente paga por Pix ou cartão no app, a sessão fica paga sozinha e a sala é liberada. O dinheiro cai na sua conta.</p><button class="vinho" data-a="mpTrocar">Conectar Mercado Pago</button>`}
+   <div id="mpForm"></div></section>
   <section class="glass sec"><h2>Integrações</h2><div id="integr" class="list"><span class="mut">Verificando…</span></div></section>
   <section class="glass sec"><h2>Equipe</h2><div class="list" style="margin-bottom:14px">${team.map(t => `<div class="pill"><span class="grow"><b>${esc(t.email)}</b><br><span class="sm mut">${t.role === 'psicologo' ? 'psicóloga (titular)' : 'secretária'}</span></span>${t.role === 'secretaria' ? `<button class="sm danger" data-a="delTeam" data-id="${t.id}">Remover acesso</button>` : ''}</div>`).join('')}${inv.map(i => `<div class="pill"><span class="grow"><b>${esc(i.email)}</b><br><span class="sm mut">convite pendente · secretária</span></span></div>`).join('')}</div>
    <form data-f="invSec" class="row" style="flex-wrap:nowrap"><input type="email" name="email" placeholder="E-mail da secretária" required aria-label="E-mail da secretária"><button class="pri">Convidar</button></form><p class="sm mut">A secretária vê agenda, cadastro e financeiro. Prontuário, anamnese, humor, escalas e documentos clínicos ficam bloqueados no servidor.</p></section>
@@ -495,23 +509,23 @@ async function loadIntegr() {
 }
 FORM.settings = async d => {
   const u = { ...d, resumo_diario: !!d.resumo_diario, cancelar_sem_pagamento: !!d.cancelar_sem_pagamento, prazo_pagamento_h: +d.prazo_pagamento_h || 24, max_remarcacoes: d.max_remarcacoes === '' ? 1 : Math.max(0, +d.max_remarcacoes), dur_padrao: +d.dur_padrao || 50, valor_padrao: +d.valor_padrao || 0, politica_cancel_h: +d.politica_cancel_h || 0 };
-  await q(sb.from('settings').update(u).eq('id', 1)); INFO = await q(sb.rpc('public_info')); toast('Ajustes salvos'); shell(); render();
+  await q(sb.from('settings').update(u).eq('clinica_id', ME.clinica_id)); INFO = await q(sb.rpc('public_info')); toast('Ajustes salvos'); shell(); render();
 };
 FORM.disp = async d => {
   const disp = {};
   for (let i = 0; i < 7; i++) { const L = String(d['d' + i] || '').split(/[,;\s]+/).map(s => s.trim()).filter(Boolean); for (const t of L) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw new Error(`Horário inválido em ${WD[i]}: ${t} (use HH:MM)`); if (L.length) disp[i] = L.sort(); }
-  await q(sb.from('settings').update({ disponibilidade: disp }).eq('id', 1)); toast('Horários salvos'); render();
+  await q(sb.from('settings').update({ disponibilidade: disp }).eq('clinica_id', ME.clinica_id)); toast('Horários salvos'); render();
 };
 FORM.invSec = async d => {
   const email = d.email.trim().toLowerCase();
-  await q(sb.from('invites').upsert({ email, role: 'secretaria' }));
+  await q(sb.rpc('convidar_secretaria', { p_email: email }));
   const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: appBase(), shouldCreateUser: true } });
   if (error) throw new Error(traduz(error.message));
   toast('Convite enviado'); render();
 };
 ACT.gCon = async () => { const r = await fn('google', { acao: 'conectar' }); if (r.url) location.href = r.url; else { toast('Google conectado'); render(); } };
 ACT.gDesc = () => confirmBox('As próximas sessões online deixam de ganhar link do Google Meet até você conectar de novo.', async () => { await fn('google', { acao: 'desconectar' }); toast('Google desconectado'); render(); }, 'Desconectar');
-document.addEventListener('change', async e => { if (e.target.dataset?.a === 'salaProv') { await q(sb.from('settings').update({ sala_provedor: e.target.value }).eq('id', 1)); toast('Salvo'); render(); } });
+document.addEventListener('change', async e => { if (e.target.dataset?.a === 'salaProv') { await q(sb.from('settings').update({ sala_provedor: e.target.value }).eq('clinica_id', ME.clinica_id)); toast('Salvo'); render(); } });
 ACT.delTeam = el => confirmBox('A secretária perde o acesso ao sistema.', async () => { await q(sb.from('profiles').delete().eq('id', el.dataset.id)); render(); }, 'Remover');
 ACT.exportAll = async () => {
   const T = ['settings', 'patients', 'sessions', 'anamnese', 'notes', 'note_history', 'mood', 'scales', 'documents', 'expenses', 'tasks', 'audit'];
@@ -575,3 +589,66 @@ ACT.cancelAnam = el => confirmBox('Cancelar o envio da ficha de anamnese? Ela so
 ACT.cancelEsc = el => confirmBox('Cancelar o envio deste questionário? Ele some do app do paciente.', async () => {
   await q(sb.from('scales').delete().eq('id', el.dataset.id).neq('status', 'respondida')); toast('Envio cancelado: o paciente não vê mais este pedido.'); render();
 }, 'Sim, cancelar envio');
+
+/* Mercado Pago do consultório: as chaves são gravadas no servidor e nunca voltam para o navegador */
+ACT.mpTrocar = () => {
+  const hook = `${C.SUPABASE_URL}/functions/v1/mp-webhook?c=${ME.clinica_id}`;
+  $('#mpForm').innerHTML = `<ol class="sm" style="line-height:1.8;padding-left:18px;margin:14px 0">
+   <li>Entre em <a href="https://www.mercadopago.com.br/developers/panel/app" target="_blank" rel="noopener">mercadopago.com.br/developers</a> com a sua conta e crie uma aplicação (tipo “Pagamentos online”, “Checkout Pro”).</li>
+   <li>Em <b>Credenciais de produção</b>, copie o <b>Access Token</b> e cole abaixo.</li>
+   <li>Em <b>Webhooks</b>, cadastre este endereço marcando o evento <b>Pagamentos</b>:<div class="row" style="flex-wrap:nowrap;margin:6px 0"><input readonly value="${esc(hook)}" aria-label="Endereço do webhook"><button type="button" class="sm" data-a="copy" data-t="${esc(hook)}">Copiar</button></div></li>
+   <li>Copie a <b>assinatura secreta</b> que o Mercado Pago mostrar e cole abaixo.</li></ol>
+   <form data-f="mpSalvar" class="fg"><label>Access Token de produção<input name="token" type="password" autocomplete="off" placeholder="APP_USR-..." ${ST.mp_conectado ? '' : 'required'}></label><label>Assinatura secreta do webhook<input name="segredo" type="password" autocomplete="off"></label>
+   <div class="row end w"><button type="button" data-a="close" onclick="this.closest('#mpForm').innerHTML=''">Cancelar</button><button class="pri">Salvar chaves</button></div></form>`;
+};
+FORM.mpSalvar = async d => {
+  if (d.token && !/^(APP_USR|TEST)-/.test(d.token.trim())) throw new Error('O Access Token começa com APP_USR-');
+  await q(sb.rpc('salvar_mercadopago', { token: d.token || '', segredo: d.segredo || '' }));
+  toast('Mercado Pago conectado'); render();
+};
+ACT.mpDesc = () => confirmBox('Os pacientes deixam de conseguir pagar pelo app até você conectar de novo.', async () => { await q(sb.rpc('desconectar_mercadopago')); toast('Mercado Pago desconectado'); render(); }, 'Desconectar');
+
+/* ================= PLATAFORMA (administrador) ================= */
+let platAba = 'pendentes';
+ACT.platAba = el => { platAba = el.dataset.v; render(); };
+VIEWS.plataforma = async () => {
+  const [cads, clis] = await Promise.all([
+    q(sb.from('cadastros_psi').select('*').order('created_at', { ascending: false })),
+    q(sb.from('clinicas').select('*').order('created_at', { ascending: false }))
+  ]);
+  const pend = cads.filter(c => c.status === 'pendente'), contatos = cads.filter(c => c.aceita_novidades);
+  const ab = (v, t, n) => `<button class="${platAba === v ? 'on' : ''}" data-a="platAba" data-v="${v}">${t}<i class="cnt ${v === 'pendentes' && n ? 'bad' : ''}">${n}</i></button>`;
+  const cfp = c => `https://cadastro.cfp.org.br/`;
+  let corpo = '';
+  if (platAba === 'pendentes') corpo = pend.length ? `<div class="cards">${pend.map(c => `<div class="pcard"><span class="pci">!</span><b>${esc(c.nome)}</b><span class="sm mut">CRP ${esc(c.crp)} · ${esc(c.uf)}${c.cidade ? ' · ' + esc(c.cidade) : ''}</span>
+      <span class="sm">${esc(c.email)}${c.telefone ? ' · ' + esc(c.telefone) : ''}</span><span class="sm mut">Pediu em ${fData(c.created_at)}</span>
+      <span class="row" style="gap:6px;margin-top:8px"><a class="btn sm" href="${cfp(c)}" target="_blank" rel="noopener">Conferir no CFP ↗</a><button class="sm vinho" data-a="platAprovar" data-id="${c.id}" data-email="${esc(c.email)}" data-nome="${esc(c.nome)}">Aprovar</button><button class="sm ghost danger" data-a="platRecusar" data-id="${c.id}">Recusar</button></span></div>`).join('')}</div>`
+    : '<div class="empty">Nenhum pedido aguardando.</div>';
+  if (platAba === 'consultorios') corpo = `<section class="card agtab"><table class="stack"><thead><tr><th>Psicóloga</th><th>Desde</th><th>Plano</th><th>Mensalidade paga até</th><th>Acesso</th><th class="n"></th></tr></thead><tbody>${clis.map(c => {
+      const venc = !c.isento && c.pago_ate && D(c.pago_ate + 'T23:59') < new Date();
+      return `<tr><td><b>${esc(c.nome)}</b></td><td>${fData(c.created_at)}</td><td>${c.isento ? '<span class="tag">isenta</span>' : `${brl(c.valor_mensal || 19.9)}/mês`}</td>
+      <td>${c.isento ? '—' : c.pago_ate ? `<span class="${venc ? 'p-vencido' : ''}">${fData(c.pago_ate + 'T12:00')}${venc ? ' · vencida' : ''}</span>` : '—'}</td>
+      <td>${c.status === 'ativa' ? '<span class="tag p-pago">liberado</span>' : '<span class="tag p-vencido">bloqueado</span>'}</td>
+      <td class="n"><span class="row" style="justify-content:flex-end;gap:6px">${c.isento ? '' : `<button class="sm" data-a="platMes" data-id="${c.id}" data-nome="${esc(c.nome)}">Registrar mês pago</button>`}<button class="sm ${c.status === 'ativa' ? 'ghost danger' : 'vinho'}" data-a="platBloq" data-id="${c.id}" data-v="${c.status === 'ativa' ? 1 : 0}">${c.status === 'ativa' ? 'Bloquear' : 'Liberar'}</button><button class="sm ghost" data-a="platIsento" data-id="${c.id}" data-v="${c.isento ? 0 : 1}">${c.isento ? 'Cobrar mensalidade' : 'Isentar'}</button></span></td></tr>`; }).join('')}</tbody></table></section>`;
+  if (platAba === 'contatos') corpo = `<div class="row" style="margin-bottom:12px"><button class="sm" data-a="platCsv">Baixar lista (CSV)</button><span class="sm mut">Só quem marcou que aceita receber novidades.</span></div>
+    <section class="card agtab"><table class="stack"><thead><tr><th>Nome</th><th>E-mail</th><th>Telefone</th><th>CRP</th><th>Cidade</th><th>Situação</th></tr></thead><tbody>${contatos.map(c => `<tr><td>${esc(c.nome)}</td><td>${esc(c.email)}</td><td>${esc(c.telefone || '')}</td><td class="nw">${esc(c.crp)} · ${esc(c.uf)}</td><td>${esc(c.cidade || '')}</td><td>${esc(c.status)}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">Ninguém ainda.</td></tr>'}</tbody></table></section>`;
+  return `<div class="top"><h1>Plataforma</h1></div>
+  <p class="mut" style="margin:0">Psicólogas que pediram acesso, consultórios (com a mensalidade de cada um) e a lista de contatos. Você libera e bloqueia o acesso; não vê pacientes nem prontuários de ninguém.</p>
+  <nav class="ftabs" role="tablist" style="margin:6px 0 4px">${ab('pendentes', 'Pedidos de cadastro', pend.length)}${ab('consultorios', 'Consultórios', clis.length)}${ab('contatos', 'Contatos', contatos.length)}</nav>${corpo}`;
+};
+ACT.platAprovar = el => confirmBox(`Aprovar <b>${esc(el.dataset.nome)}</b>? Confira antes o CRP no Cadastro Nacional do CFP. Ela recebe por e-mail o link para entrar.`, async () => {
+  await q(sb.rpc('aprovar_cadastro_psi', { cad: el.dataset.id }));
+  const { error } = await sb.auth.signInWithOtp({ email: el.dataset.email, options: { emailRedirectTo: appBase(), shouldCreateUser: true } });
+  toast(error ? 'Aprovada. O e-mail de acesso não saiu agora; ela pode entrar pela tela de login.' : 'Aprovada: o link de acesso foi enviado para ' + el.dataset.email); render();
+}, 'Aprovar', false);
+ACT.platRecusar = el => openModal(`<h2>Recusar cadastro</h2><form data-f="platRecusar" data-id="${el.dataset.id}" class="list"><label>Motivo (fica registrado)<input name="motivo" required placeholder="Ex.: CRP não encontrado no CFP"></label><div class="row end"><button type="button" data-a="close">Voltar</button><button class="pri">Recusar</button></div></form>`);
+FORM.platRecusar = async (d, f) => { await q(sb.rpc('recusar_cadastro_psi', { cad: f.dataset.id, motivo: d.motivo })); closeModal(); toast('Cadastro recusado'); render(); };
+ACT.platBloq = el => confirmBox(el.dataset.v === '1' ? 'Bloquear este consultório? A psicóloga e a equipe dela perdem o acesso até você reativar. Os pacientes também.' : 'Reativar este consultório?', async () => { await q(sb.rpc('bloquear_clinica', { cid: el.dataset.id, bloquear: el.dataset.v === '1' })); render(); }, el.dataset.v === '1' ? 'Bloquear' : 'Reativar', el.dataset.v === '1');
+ACT.platMes = el => confirmBox(`Registrar 1 mês de mensalidade pago por <b>${esc(el.dataset.nome)}</b>? O acesso fica liberado até a nova data.`, async () => { const d = await q(sb.rpc('registrar_mensalidade', { cid: el.dataset.id, meses: 1 })); toast('Pago até ' + fData(d + 'T12:00')); render(); }, 'Registrar', false);
+ACT.platIsento = el => confirmBox(el.dataset.v === '1' ? 'Deixar este consultório isento da mensalidade?' : 'Voltar a cobrar a mensalidade deste consultório?', async () => { await q(sb.rpc('definir_isencao', { cid: el.dataset.id, isento: el.dataset.v === '1' })); render(); }, 'Confirmar', false);
+ACT.platCsv = async () => {
+  const cs = await q(sb.from('cadastros_psi').select('*').eq('aceita_novidades', true).order('created_at'));
+  const c = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const L = [['nome', 'email', 'telefone', 'crp', 'uf', 'cidade', 'situacao', 'cadastro'].join(';'), ...cs.map(x => [x.nome, x.email, x.telefone, x.crp, x.uf, x.cidade, x.status, fData(x.created_at)].map(c).join(';'))];
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + L.join('\n')], { type: 'text/csv' })); a.download = 'contatos-psicologas.csv'; a.click();
+};
