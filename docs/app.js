@@ -48,7 +48,7 @@ let fraseTimer = null;
 function corTopo(c) { const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = c; }
 function loginShell(conteudo) {
   clearInterval(fraseTimer); corTopo('#2b1659');
-  $('#root').innerHTML = `<div class="login paz"><aside class="lpaz" aria-hidden="true"><img class="lpz-foto" src="img/capa.webp" alt=""><div class="lpz-top"><i></i>Paz na Psicologia</div><div class="lpz-mid"><span class="lpz-tag"><b></b>Feito só para psicoterapia</span><p class="lpz-h">Seu consultório,<br><em>sem complicação.</em></p><p class="lpz-s">Agenda, pacientes, prontuário, sala online e pagamentos em um só lugar.</p></div><div class="lpz-foot">Seus dados protegidos conforme a LGPD · prontuário visível só para a psicóloga</div></aside><section class="lpane"><div class="lin">${conteudo}</div></section></div>`;
+  $('#root').innerHTML = `<div class="login paz"><aside class="lpaz" aria-hidden="true"><div class="lpz-orbs"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="lpz-top"><i></i>Paz na Psicologia</div><div class="lpz-mid"><span class="lpz-tag"><b></b>Feito só para psicoterapia</span><p class="lpz-h">Seu consultório,<br><em>sem complicação.</em></p><p class="lpz-s">Agenda, pacientes, prontuário, sala online e pagamentos em um só lugar.</p></div><div class="lpz-foot">Seus dados protegidos conforme a LGPD · prontuário visível só para a psicóloga</div></aside><section class="lpane"><div class="lin">${conteudo}</div></section></div>`;
 }
 let LOGIN_TIPO = null, ASS = null;
 function diasMensalidade() { return (!ASS || ASS.isento || !ASS.pago_ate) ? null : Math.ceil((D(ASS.pago_ate + 'T23:59') - new Date()) / 864e5); }
