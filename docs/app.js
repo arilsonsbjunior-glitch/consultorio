@@ -8,6 +8,7 @@ const ICON = {
   perfil: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
   agendamentos: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
   tarefas: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>',
+  quadro: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15 4v16"/>',
   painel: '<path d="M4 13h6V4H4zm10 7h6V11h-6zM4 20h6v-4H4zm10-11h6V4h-6z"/>',
   agenda: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4"/>',
   pacientes: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6m1-12a3 3 0 0 1 0 6m3 6c0-3-1-5-3-5.5"/>',
@@ -27,13 +28,13 @@ const NAV = {
   psicologo: [['agenda', 'Agenda'], ['agendamentos', 'Agendamentos'], ['pacientes', 'Pacientes'], ['tarefas', 'Tarefas'], ['financeiro', 'Financeiro']],
   secretaria: [['agenda', 'Agenda'], ['agendamentos', 'Agendamentos'], ['pacientes', 'Pacientes'], ['tarefas', 'Tarefas'], ['financeiro', 'Financeiro']],
   admin: [['plataforma', 'Plataforma']],
-  paciente: [['meus', 'Agendamentos'], ['agendar', 'Agendar'], ['pedidos', 'Pedidos'], ['perfil', 'Meu perfil']]
+  paciente: [['meus', 'Agendamentos'], ['agendar', 'Agendar'], ['quadro', 'Tarefas'], ['pedidos', 'Pedidos'], ['perfil', 'Meu perfil']]
 };
 const ALLOW = {
   psicologo: ['painel', 'agenda', 'agendamentos', 'pacientes', 'paciente', 'tarefas', 'financeiro', 'ajustes', 'sala'],
   secretaria: ['painel', 'agenda', 'agendamentos', 'pacientes', 'paciente', 'tarefas', 'financeiro', 'ajustes'],
   admin: ['plataforma'],
-  paciente: ['meus', 'agendar', 'pedidos', 'perfil', 'inicio', 'sessoes', 'pagamentos', 'formularios', 'documentos', 'sala']
+  paciente: ['meus', 'agendar', 'quadro', 'pedidos', 'perfil', 'inicio', 'sessoes', 'pagamentos', 'formularios', 'documentos', 'sala']
 };
 
 /* ---------- login: primeiro pergunta quem é ---------- */

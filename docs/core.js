@@ -251,3 +251,42 @@ new MutationObserver(() => {
 }).observe(document.body, { childList: true, subtree: true });
 ACT.pixOpen = async el => { const c = await q(sb.from('pix_charges').select('*').eq('id', el.dataset.id).single()); showPix(c, isStaff()); };
 ACT.pixNew = async el => { el.disabled = true; try { const c = await fn('pix', { session_ids: el.dataset.ids.split(',') }); showPix(c, isStaff()); } finally { el.disabled = false; } };
+
+/* ---------- Quadro de tarefas (kanban): usado pela psicóloga e pelo paciente ---------- */
+const KB_COLS = [['afazer', 'A fazer'], ['fazendo', 'Fazendo'], ['feito', 'Feito']];
+const kbEtapa = t => t.etapa || (t.feito ? 'feito' : 'afazer');
+const kbPrazo = t => { if (!t.prazo) return ''; const dif = Math.round((parseYmd(t.prazo) - startDay(new Date())) / 864e5), ok = kbEtapa(t) === 'feito';
+  return `<span class="tk-prazo${!ok && dif < 0 ? ' atras' : !ok && dif <= 1 ? ' perto' : ''}">${!ok && dif < 0 ? 'atrasada · ' : 'até '}${dif === 0 ? 'hoje' : dif === 1 ? 'amanhã' : dif === -1 ? 'ontem' : fYmd(t.prazo)}</span>`; };
+// opts: { editar: bool, adicionar: html do botão de nova tarefa, vazio: texto }
+function kanban(ts, opts = {}) {
+  const card = t => { const e = kbEtapa(t), i = KB_COLS.findIndex(c => c[0] === e);
+    return `<div class="kb-card${e === 'feito' ? ' feito' : ''}" draggable="true" data-id="${t.id}"${opts.editar ? ` data-a="taskEdit"` : ''}>
+      <b>${esc(t.texto)}</b>${t.detalhe ? `<span class="kb-det">${esc(t.detalhe)}</span>` : ''}
+      <div class="kb-foot">${kbPrazo(t)}${e === 'feito' && t.feito_em ? `<span class="sm mut">feita em ${fData(t.feito_em)}</span>` : ''}
+        <span class="kb-mv">${i > 0 ? `<button class="kb-b" data-a="kbMove" data-id="${t.id}" data-e="${KB_COLS[i - 1][0]}" aria-label="Voltar para ${KB_COLS[i - 1][1]}">‹</button>` : ''}${i < 2 ? `<button class="kb-b" data-a="kbMove" data-id="${t.id}" data-e="${KB_COLS[i + 1][0]}" aria-label="Mover para ${KB_COLS[i + 1][1]}">›</button>` : ''}</span></div></div>`; };
+  AFTER.push(kbDrag);
+  return `<div class="kb">${KB_COLS.map(([k, l]) => { const cs = ts.filter(t => kbEtapa(t) === k);
+    return `<section class="kb-col" data-e="${k}"><header><span class="kb-dot ${k}"></span>${l}<span class="kb-n">${cs.length}</span></header>
+      <div class="kb-cards">${cs.map(card).join('') || `<div class="kb-vazio">${k === 'afazer' ? (opts.vazio || 'Nada por aqui.') : k === 'fazendo' ? 'Arraste para cá o que começou.' : 'O que terminar vem para cá.'}</div>`}</div>
+      ${k === 'afazer' && opts.adicionar ? opts.adicionar : ''}</section>`; }).join('')}</div>`;
+}
+async function kbMover(id, e) {
+  if (isStaff()) await q(sb.from('tasks').update({ etapa: e, feito: e === 'feito', feito_em: e === 'feito' ? new Date().toISOString() : null }).eq('id', id));
+  else await q(sb.rpc('tarefa_etapa', { tid: id, e }));
+  if (e === 'feito') toast('Feito ✓');
+  render();
+}
+ACT.kbMove = el => kbMover(el.dataset.id, el.dataset.e);
+function kbDrag() {
+  let arr = null;
+  $$('.kb-card').forEach(c => {
+    c.addEventListener('dragstart', ev => { arr = c.dataset.id; c.classList.add('arr'); ev.dataTransfer.effectAllowed = 'move'; try { ev.dataTransfer.setData('text/plain', arr); } catch (_) {} });
+    c.addEventListener('dragend', () => { c.classList.remove('arr'); $$('.kb-col').forEach(k => k.classList.remove('alvo')); });
+  });
+  $$('.kb-col').forEach(col => {
+    col.addEventListener('dragover', ev => { if (!arr) return; ev.preventDefault(); col.classList.add('alvo'); });
+    col.addEventListener('dragleave', ev => { if (!col.contains(ev.relatedTarget)) col.classList.remove('alvo'); });
+    col.addEventListener('drop', ev => { ev.preventDefault(); col.classList.remove('alvo'); const id = arr; arr = null; const c = id && document.querySelector(`.kb-card[data-id="${id}"]`);
+      if (c && c.closest('.kb-col') !== col) kbMover(id, col.dataset.e); });
+  });
+}

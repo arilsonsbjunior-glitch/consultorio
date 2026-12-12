@@ -4,59 +4,45 @@ let wk = 0, ptab = 'sessoes', pq = '', pfil = 'ativo', PATS = [];
 
 const lembreteMsg = s => `Olá, ${first(s.patients?.nome)}! Passando para lembrar da nossa sessão ${fDiaLongo(s.inicio)} às ${fHora(s.inicio)}${s.modo === 'online' ? ' (online — o link fica no seu portal)' : ''}. Pode confirmar sua presença?`;
 ACT.toggleDone = async el => { const done = el.classList.contains('on'); await q(sb.from('sessions').update({ status: done ? 'agendada' : 'realizada' }).eq('id', el.dataset.id)); render(); };
-/* ---------------- TAREFAS: a lista da psicóloga e as tarefas que ela passa para o paciente ---------------- */
-let tkFil = 'abertas';
-const tkPrazo = t => { if (!t.prazo) return ''; const d = parseYmd(t.prazo), hoje = startDay(new Date()), dif = Math.round((d - hoje) / 864e5);
-  const txt = dif === 0 ? 'hoje' : dif === 1 ? 'amanhã' : dif === -1 ? 'ontem' : fYmd(t.prazo);
-  return `<span class="tk-prazo${!t.feito && dif < 0 ? ' atras' : !t.feito && dif <= 1 ? ' perto' : ''}">${dif < 0 && !t.feito ? 'atrasada · ' : 'até '}${txt}</span>`; };
-const tkItem = (t, pac) => `<li class="tk${t.feito ? ' feito' : ''}">
-  <button class="tk-chk" data-a="taskToggle" data-id="${t.id}" data-v="${t.feito ? 0 : 1}" aria-label="${t.feito ? 'Desmarcar' : 'Marcar como feita'}">${t.feito ? '✓' : ''}</button>
-  <div class="tk-txt"><b>${esc(t.texto)}</b>${t.detalhe ? `<span class="sm mut">${esc(t.detalhe)}</span>` : ''}<span class="tk-meta">${pac ? `<span class="tag">${esc(pac)}</span>` : ''}${tkPrazo(t)}${t.feito && t.feito_em && pac ? `<span class="sm mut">feita em ${fData(t.feito_em)}</span>` : ''}</span></div>
-  <button class="sm ghost" data-a="taskEdit" data-id="${t.id}" aria-label="Editar">Editar</button></li>`;
+/* ---------------- TAREFAS: um quadro (kanban) para a psicóloga e um para cada paciente ---------------- */
+let tkSel = 'minhas';
+const nomeCurto = n => { const w = String(n || '').trim().split(/\s+/); return w.length > 1 ? w[0] + ' ' + w[w.length - 1] : w[0] || ''; };
 VIEWS.tarefas = async () => {
   const [ts, ps] = await Promise.all([
-    q(sb.from('tasks').select('*, patients(nome,nome_social)').order('feito').order('prazo', { nullsFirst: false }).order('created_at', { ascending: false })),
+    q(sb.from('tasks').select('*').order('prazo', { nullsFirst: false }).order('created_at', { ascending: false })),
     isPsi() ? activePatients() : Promise.resolve([])
   ]);
-  const vis = t => tkFil === 'todas' || !t.feito;
-  const minhas = ts.filter(t => !t.patient_id), dele = ts.filter(t => t.patient_id);
-  const abertas = minhas.filter(t => !t.feito).length, pacAbertas = dele.filter(t => !t.feito).length;
-  const nomeP = t => t.patients?.nome_social || t.patients?.nome || '';
-  return `<div class="top"><h1>Tarefas</h1><div class="seg"><button class="${tkFil === 'abertas' ? 'on' : ''}" data-a="tkFil" data-v="abertas">A fazer</button><button class="${tkFil === 'todas' ? 'on' : ''}" data-a="tkFil" data-v="todas">Todas</button></div></div>
-  <div class="tk-grid">
-  <section class="card sec"><h2>Minhas tarefas <span class="tag">${abertas} a fazer</span></h2>
-    <form data-f="task" class="tk-add"><input name="texto" placeholder="Nova tarefa… ex.: emitir recibos do mês" required autocomplete="off"><input type="date" name="prazo" aria-label="Prazo"><button class="pri">Adicionar</button></form>
-    ${minhas.filter(vis).length ? `<ul class="tk-list">${minhas.filter(vis).map(t => tkItem(t)).join('')}</ul>` : `<div class="empty">${minhas.length ? 'Tudo feito por aqui.' : 'Anote aqui o que você precisa lembrar de fazer.'}</div>`}
-  </section>
-  ${isPsi() ? `<section class="card sec"><h2>Tarefas dos pacientes <span class="tag">${pacAbertas} em aberto</span></h2>
-    <p class="sm mut" style="margin:-4px 0 12px">Exercícios e combinados entre as sessões. O paciente vê no app dele, em Pedidos, e marca quando fizer.</p>
-    <div class="row" style="margin-bottom:12px"><button class="vinho" data-a="taskPac" ${ps.length ? '' : 'disabled'}>Passar tarefa para um paciente</button></div>
-    ${dele.filter(vis).length ? `<ul class="tk-list">${dele.filter(vis).map(t => tkItem(t, nomeP(t))).join('')}</ul>` : `<div class="empty">${dele.length ? 'Nenhuma tarefa em aberto.' : 'Nenhuma tarefa enviada ainda.'}</div>`}
-  </section>` : ''}
-  </div>`;
+  if (tkSel !== 'minhas' && !ps.some(p => p.id === tkSel)) tkSel = 'minhas';
+  const abertas = pid => ts.filter(t => (pid ? t.patient_id === pid : !t.patient_id) && kbEtapa(t) !== 'feito').length;
+  const pSel = ps.find(p => p.id === tkSel);
+  const chip = (id, nome, n, av) => `<button class="kb-chip${tkSel === id ? ' on' : ''}" data-a="tkSel" data-v="${id}">${av ? `<span class="av" style="${avCor(nome)}">${esc(ini(nome))}</span>` : ''}${esc(nome)}${n ? `<span class="kb-n">${n}</span>` : ''}</button>`;
+  const lista = tkSel === 'minhas' ? ts.filter(t => !t.patient_id) : ts.filter(t => t.patient_id === tkSel);
+  return `<div class="top"><h1>Tarefas</h1></div>
+  ${isPsi() ? `<div class="kb-chips" role="tablist">${chip('minhas', 'Minhas tarefas', abertas(null))}<span class="kb-sep"></span>${ps.map(p => chip(p.id, nomeCurto(p.nome), abertas(p.id), true)).join('')}</div>` : ''}
+  <p class="sm mut kb-sub">${pSel ? `Quadro de <b>${esc(pSel.nome)}</b>. O que você colocar aqui aparece no app dele(a), e ele(a) também move os cartões quando começar ou terminar.` : 'Seu quadro pessoal. Só você e quem trabalha com você no consultório veem.'} Arraste os cartões entre as colunas${pSel ? '' : ' ou use as setas'}.</p>
+  ${kanban(lista, { editar: true, vazio: pSel ? 'Nenhuma tarefa para este paciente.' : 'Anote aqui o que você precisa fazer.', adicionar: `<button class="kb-add" data-a="taskNova" data-id="${pSel ? pSel.id : ''}">+ ${pSel ? 'Nova tarefa para ' + esc(first(pSel.nome)) : 'Adicionar tarefa'}</button>` })}`;
 };
-ACT.tkFil = el => { tkFil = el.dataset.v; render(); };
-FORM.task = async (d, f) => { await q(sb.from('tasks').insert({ texto: d.texto.trim(), prazo: d.prazo || null })); f.reset(); render(); };
-ACT.taskToggle = async el => { const v = el.dataset.v === '1'; await q(sb.from('tasks').update({ feito: v, feito_em: v ? new Date().toISOString() : null }).eq('id', el.dataset.id)); render(); };
+ACT.tkSel = el => { tkSel = el.dataset.v; render(); };
 ACT.taskDel = el => confirmBox('A tarefa será apagada.', async () => { await q(sb.from('tasks').delete().eq('id', el.dataset.id)); closeModal(); toast('Tarefa apagada'); render(); }, 'Apagar');
-const taskModal = async (t, pid) => {
-  const ps = isPsi() && (pid || t?.patient_id || !t) ? await activePatients() : [];
-  const pac = !!(pid || t?.patient_id || (!t && ps.length && pid !== null));
-  openModal(`<h2>${t ? 'Editar tarefa' : 'Nova tarefa para o paciente'}</h2><form data-f="taskSave" data-id="${t?.id || ''}" class="list">
-    ${pac ? `<label>Paciente<select name="patient_id" required ${t ? 'disabled' : ''}><option value="">Escolha…</option>${ps.map(p => `<option value="${p.id}" ${(t?.patient_id || pid) === p.id ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>` : ''}
-    <label>Tarefa<input name="texto" required value="${esc(t?.texto || '')}" placeholder="${pac ? 'ex.: Registrar os pensamentos da semana' : ''}"></label>
-    ${pac ? `<label>Como fazer (opcional)<textarea name="detalhe" style="min-height:110px" placeholder="Explique com as suas palavras. O paciente vai ler isso no app.">${esc(t?.detalhe || '')}</textarea></label>` : ''}
-    <label>Prazo (opcional)<input type="date" name="prazo" value="${t?.prazo || ''}"></label>
-    <div class="row end">${t ? `<button type="button" class="ghost danger" data-a="taskDel" data-id="${t.id}" style="margin-right:auto">Apagar</button>` : ''}<button type="button" data-a="close">Cancelar</button><button class="pri">${t ? 'Salvar' : 'Enviar ao paciente'}</button></div></form>`);
+const taskModal = (t, pid, nome) => {
+  const pac = !!(pid || t?.patient_id);
+  openModal(`<h2>${t ? 'Editar tarefa' : pac ? 'Nova tarefa para ' + esc(first(nome || '')) : 'Nova tarefa'}</h2><form data-f="taskSave" data-id="${t?.id || ''}" data-p="${pid || ''}" class="list">
+    <label>Tarefa<input name="texto" required value="${esc(t?.texto || '')}" placeholder="${pac ? 'ex.: Registrar os pensamentos da semana' : 'ex.: Emitir os recibos do mês'}" autocomplete="off"></label>
+    <label>${pac ? 'Como fazer (opcional)' : 'Detalhes (opcional)'}<textarea name="detalhe" style="min-height:100px" placeholder="${pac ? 'Explique com as suas palavras. O paciente vai ler isso no app.' : ''}">${esc(t?.detalhe || '')}</textarea></label>
+    <div class="grid2"><label>Prazo (opcional)<input type="date" name="prazo" value="${t?.prazo || ''}"></label>
+    <label>Coluna<select name="etapa">${KB_COLS.map(([k, l]) => `<option value="${k}" ${(t ? kbEtapa(t) : 'afazer') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+    <div class="row end">${t ? `<button type="button" class="ghost danger" data-a="taskDel" data-id="${t.id}" style="margin-right:auto">Apagar</button>` : ''}<button type="button" data-a="close">Cancelar</button><button class="pri">${t ? 'Salvar' : pac ? 'Enviar ao paciente' : 'Adicionar'}</button></div></form>`);
+  setTimeout(() => { const i = $('#modal input[name=texto]') || document.querySelector('form[data-f=taskSave] input[name=texto]'); if (i && !t) i.focus(); }, 50);
 };
-ACT.taskPac = el => taskModal(null, el.dataset.id || undefined);
+ACT.taskNova = async el => { const pid = el.dataset.id || null; let nome = ''; if (pid) { const p = await q(sb.from('patients').select('nome').eq('id', pid).single()); nome = p.nome; } taskModal(null, pid, nome); };
+ACT.taskPac = el => { tkSel = el.dataset.id; location.hash = 'tarefas'; };
 ACT.taskEdit = async el => taskModal(await q(sb.from('tasks').select('*').eq('id', el.dataset.id).single()));
 FORM.taskSave = async (d, f) => {
-  const row = { texto: d.texto.trim(), prazo: d.prazo || null };
-  if ('detalhe' in d) row.detalhe = d.detalhe.trim() || null;
-  if (f.dataset.id) await q(sb.from('tasks').update(row).eq('id', f.dataset.id));
-  else await q(sb.from('tasks').insert({ ...row, patient_id: d.patient_id }));
-  closeModal(); toast(f.dataset.id ? 'Tarefa atualizada' : 'Tarefa enviada. O paciente já vê no app.'); render();
+  const e = d.etapa || 'afazer';
+  const row = { texto: d.texto.trim(), detalhe: (d.detalhe || '').trim() || null, prazo: d.prazo || null, etapa: e, feito: e === 'feito' };
+  if (f.dataset.id) { const old = await q(sb.from('tasks').select('etapa,feito_em').eq('id', f.dataset.id).single()); row.feito_em = e === 'feito' ? (old.feito_em || new Date().toISOString()) : null; await q(sb.from('tasks').update(row).eq('id', f.dataset.id)); }
+  else await q(sb.from('tasks').insert({ ...row, feito_em: e === 'feito' ? new Date().toISOString() : null, patient_id: f.dataset.p || null }));
+  closeModal(); toast(f.dataset.id ? 'Tarefa atualizada' : f.dataset.p ? 'Tarefa enviada. O paciente já vê no app.' : 'Tarefa adicionada'); render();
 };
 
 /* ---------------- AGENDA (tela principal, grande, como o Google Agenda) ---------------- */
@@ -630,7 +616,7 @@ async function tabPedidos(p) {
   ${cards.length ? `<div class="cards">${cards.map(c => c.ok ? `<button class="pcard ok" ${c.a}><span class="pci">✓</span><b>${esc(c.t)}</b><span class="sm mut">Respondido em ${c.em ? fData(c.em) : "recentemente"}</span><span class="tag p-pago">${c.novo ? 'nova resposta · ver' : 'ver respostas'}</span></button>`
       : `<div class="pcard"><span class="pci">…</span><b>${esc(c.t)}</b><span class="sm mut">Enviado em ${c.em ? fData(c.em) : "recentemente"}</span><span class="row" style="gap:6px;margin-top:4px"><span class="tag p-aberto">aguardando o paciente</span><button class="sm ghost danger" ${c.cancel}>Cancelar envio</button></span></div>`).join('')}</div>`
     : '<div class="empty">Nada enviado ainda. Use os botões acima para mandar a ficha de anamnese ou um questionário. O paciente recebe um aviso e responde pelo app.</div>'}
-  ${tk.length ? `<h2 class="ptit">Tarefas</h2><ul class="tk-list">${tk.map(t => tkItem(t)).join('')}</ul>` : ''}`;
+  <h2 class="ptit">Tarefas</h2><div class="row" style="gap:10px;align-items:center">${KB_COLS.map(([k, l]) => `<span class="tag">${l}: ${tk.filter(t => kbEtapa(t) === k).length}</span>`).join('')}<button class="sm vinho" data-a="taskPac" data-id="${p.id}">Abrir quadro de tarefas</button></div>`;
 }
 ACT.verAnam = async el => {
   const a = await q(sb.from('anamnese').select('*').eq('patient_id', el.dataset.id).maybeSingle());
