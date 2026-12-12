@@ -1115,3 +1115,31 @@ tr.passou td{background:#fcf4e8}
   .tabbar a.on svg{stroke-width:2.2}
   body.guia-on .tabbar,.modal-open .tabbar{display:none}
 }
+/* ===== Início da psicóloga (estilo Acolher) ===== */
+.dhead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:4px 0 18px;margin-bottom:18px;border-bottom:1px solid var(--line)}
+.dhead h1{margin:0!important;font-size:34px!important}
+.dhead>div:first-child>span{display:block;color:var(--mut);font-size:15px;margin-top:2px}
+.dgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.dcard{padding:20px!important;display:flex;flex-direction:column;gap:12px;position:relative;overflow:hidden}
+.dcard h2{margin:0!important;font-size:21px!important;display:flex;align-items:center;gap:10px}
+.dcard h2 .tag{font-family:var(--font)!important;font-weight:500!important}
+.dlist{display:flex;flex-direction:column;gap:8px}
+.drow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--creme);color:var(--ink);text-decoration:none;font:inherit;min-height:0;cursor:pointer;transition:background .15s,border-color .15s}
+.drow:hover{background:#fff;border-color:var(--vinhoM)}
+.drow.foi{opacity:.6}
+.dh{font-size:14px;color:var(--mut);width:44px;flex:none}
+.dn{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;font-weight:550;font-size:14.5px;overflow-wrap:anywhere}
+.dn small{font-weight:400;color:var(--mut);font-size:12.5px}
+.dn b{font-weight:600}
+.drow .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;flex:none}
+.drow .chev{color:var(--bordo);font-size:20px;flex:none}
+.dico{width:30px;height:30px;border-radius:50%;background:var(--vinhoL);color:var(--bordo);display:grid;place-items:center;font-size:14px;flex:none}
+.dpill{flex:none;font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.dpill.ok{background:#e1eee6;color:#3f7357}.dpill.pend{background:#f7e4df;color:#a1363c}.dpill.blk{background:#ece5df;color:#7d6f6b}
+.dvazio{color:var(--mut);font-size:14px;padding:16px;border:1px dashed rgba(92,20,36,.18);border-radius:12px;text-align:center}
+.dnotas{min-height:190px;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:12px 14px;line-height:28px;background:var(--creme) repeating-linear-gradient(transparent 0 27px,#ead9cc 27px 28px);background-attachment:local;font:inherit;font-size:15px}
+.dpausa p{margin:0;color:var(--mut);max-width:62%;line-height:1.55}
+.dpausa .folha{position:absolute;right:6px;top:12px;width:120px;height:120px;color:#c98a80;opacity:.8;pointer-events:none}
+.dpausa .row{gap:8px;flex-wrap:wrap;margin-top:6px}
+@media(max-width:900px){.dgrid{grid-template-columns:1fr}.dhead h1{font-size:28px!important}.dhead .row{width:100%}}
+.dpausa{grid-column:1/-1}.dpausa p{max-width:70%}

@@ -119,7 +119,56 @@ async function listaPendencias() {
   ];
 }
 ACT.pendencias = async () => { const L = await listaPendencias(); openModal(`<h2>Pendências</h2><div class="list">${L.join('') || '<div class="empty">Nada pendente.</div>'}</div><div class="row end" style="margin-top:14px"><button data-a="close">Fechar</button></div>`); };
-VIEWS.painel = async () => { location.replace('#agenda'); return ''; };
+/* ---------------- INÍCIO: o resumo do dia (agenda de hoje, próximas sessões, novidades dos pacientes, notas) ---------------- */
+const saud = () => { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; };
+const FOLHA_P = '<svg class="folha" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="78" cy="70" r="34" fill="currentColor" opacity=".08" stroke="none"/><path d="M30 112C50 86 70 58 104 16"/><path d="M52 84c-14-2-22-12-22-24 12 0 22 9 22 24z"/><path d="M64 68c-2-14 6-26 18-30 2 13-6 25-18 30z"/><path d="M74 54c-12-4-18-15-16-27 12 3 19 14 16 27z"/><path d="M86 38c2-12 11-20 22-20-1 12-10 20-22 20z"/><path d="M60 92c12 6 26 4 34-6-12-6-26-4-34 6z"/></svg>';
+VIEWS.painel = async () => {
+  const agora = new Date(), h0 = startDay(agora), h1 = addDays(h0, 1), sem = addDays(agora, -7).toISOString();
+  const nomeDe = x => x?.nome_social || x?.nome || '';
+  const [hoje, prox, tkF, an, sc, novas] = await Promise.all([
+    q(sb.from('sessions').select('id,inicio,dur,modo,status,pago,pag_metodo,tipo,titulo, patients(nome,nome_social)').gte('inicio', h0.toISOString()).lt('inicio', h1.toISOString()).not('status', 'in', '(cancelada,remarcada)').order('inicio')),
+    q(sb.from('sessions').select('id,inicio,modo,status,pago,pag_metodo,patient_id, patients(id,nome,nome_social)').eq('tipo', 'sessao').gte('inicio', h1.toISOString()).not('status', 'in', '(cancelada,remarcada)').order('inicio').limit(30)),
+    q(sb.from('tasks').select('id,texto,feito_em,patient_id, patients(nome,nome_social)').not('patient_id', 'is', null).eq('etapa', 'feito').gte('feito_em', sem).order('feito_em', { ascending: false }).limit(8)),
+    isPsi() ? q(sb.from('anamnese').select('patient_id,status,updated_at, patients(nome,nome_social)').eq('status', 'respondida')) : Promise.resolve([]),
+    isPsi() ? q(sb.from('scales').select('id,tipo,titulo,patient_id,respondida_em, patients(nome,nome_social)').eq('status', 'respondida').gte('respondida_em', sem).order('respondida_em', { ascending: false }).limit(8)) : Promise.resolve([]),
+    q(sb.from('sessions').select('id,inicio,created_at,patient_id, patients(nome,nome_social)').eq('origem', 'paciente').gte('created_at', addDays(agora, -3).toISOString()).not('status', 'in', '(cancelada,remarcada)').order('created_at', { ascending: false }).limit(6))
+  ]);
+  // próximas sessões: uma linha por paciente
+  const vistos = new Set(), proxP = prox.filter(s => s.patient_id && !vistos.has(s.patient_id) && vistos.add(s.patient_id)).slice(0, 4);
+  const pill = s => s.tipo === 'bloqueio' ? '<span class="dpill blk">bloqueado</span>' : (s.pago || s.pag_metodo === 'isento') ? `<span class="dpill ok">${s.status === 'confirmada' ? 'confirmada · paga' : 'paga'}</span>` : '<span class="dpill pend">aguardando pagamento</span>';
+  const news = [
+    ...an.map(a => ({ em: a.updated_at, pid: a.patient_id, n: nomeDe(a.patients), t: 'respondeu a ficha inicial', ico: '✎' })),
+    ...sc.map(x => ({ em: x.respondida_em, pid: x.patient_id, n: nomeDe(x.patients), t: `respondeu o ${SCALES[x.tipo] ? SCALES[x.tipo].nome.split(' · ')[0] : (x.titulo || 'questionário')}`, ico: '✎' })),
+    ...tkF.map(t => ({ em: t.feito_em, pid: t.patient_id, n: nomeDe(t.patients), t: `concluiu a tarefa “${t.texto}”`, ico: '✓' })),
+    ...novas.map(s => ({ em: s.created_at, pid: s.patient_id, n: nomeDe(s.patients), t: `marcou uma sessão para ${fDT(s.inicio)}`, ico: '+' }))
+  ].sort((a, b) => D(b.em) - D(a.em)).slice(0, 6);
+  const dia = agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const quem = first(String(isPsi() ? (INFO.nome || '') : (ME.nome || '')).replace(/^\s*(dra?|dr)\.?\s+/i, ''));
+  return `<div class="dhead"><div><h1>${saud()}${quem ? ', ' + esc(quem) : ''}</h1><span class="cap">${dia}</span></div>
+    <div class="row"><a class="btn sm" href="#agenda">Ver agenda</a><button class="sm vinho" data-a="newSession">+ Nova sessão</button></div></div>
+  <div class="dgrid">
+   <section class="card dcard"><h2>Agenda do dia <span class="tag">${hoje.filter(s => s.tipo === 'sessao').length} sess${hoje.filter(s => s.tipo === 'sessao').length === 1 ? 'ão' : 'ões'}</span></h2>
+    ${hoje.length ? `<div class="dlist">${hoje.map(s => `<button class="drow${D(s.inicio).getTime() + (s.dur || 50) * 6e4 < agora ? ' foi' : ''}" data-a="openSession" data-id="${s.id}"><span class="dh num">${hm(D(s.inicio))}</span><span class="dn">${esc(s.tipo === 'bloqueio' ? (s.titulo || 'Horário bloqueado') : nomeDe(s.patients))}${s.tipo === 'sessao' ? `<small>${s.modo === 'presencial' ? 'presencial' : 'online'}</small>` : ''}</span>${pill(s)}</button>`).join('')}</div>` : '<div class="dvazio">Nenhuma sessão hoje. Aproveite o respiro.</div>'}
+   </section>
+   <section class="card dcard"><h2>Fichas &amp; próximas sessões</h2>
+    ${proxP.length ? `<div class="dlist">${proxP.map(s => `<a class="drow" href="#paciente-${s.patient_id}"><span class="av" style="${avCor(nomeDe(s.patients))}">${esc(ini(nomeDe(s.patients)))}</span><span class="dn">${esc(nomeDe(s.patients))}<small class="cap">${fDT(s.inicio)}</small></span><span class="chev">›</span></a>`).join('')}</div>` : '<div class="dvazio">Nenhuma sessão marcada nos próximos dias.</div>'}
+   </section>
+   ${isPsi() ? `<section class="card dcard"><h2>Anotações rápidas</h2>
+    <textarea class="dnotas" id="dnotas" placeholder="Um lembrete, uma ideia para a próxima sessão, um telefone… Fica salvo sozinho.">${esc(ST?.notas_rapidas || '')}</textarea><span class="sm mut" id="dnotasSt"></span>
+   </section>` : ''}
+   <section class="card dcard"><h2>Novidades dos pacientes</h2>
+    ${news.length ? `<div class="dlist">${news.map(x => `<a class="drow" href="#paciente-${x.pid}"><span class="dico">${x.ico}</span><span class="dn"><span><b>${esc(first(x.n))}</b> ${esc(x.t)}</span><small>${fDT(x.em)}</small></span><span class="chev">›</span></a>`).join('')}</div>` : '<div class="dvazio">Quando um paciente responder uma ficha, concluir uma tarefa ou marcar uma sessão pelo app, aparece aqui.</div>'}
+   </section>
+   <section class="card dcard dpausa"><h2>Momento de pausa</h2><p>Seu espaço de trabalho também é um refúgio. Respire fundo entre as consultas.</p>${FOLHA_P}
+    <div class="row"><button class="sm vinho" data-a="newSession">Nova sessão</button><a class="btn sm" href="#pacientes">Prontuário</a><a class="btn sm" href="#tarefas">Tarefas</a><a class="btn sm" href="#agenda">Ver agenda</a></div>
+   </section>
+  </div>`;
+};
+document.addEventListener('input', e => {
+  if (e.target.id !== 'dnotas') return;
+  clearTimeout(window.__dnT); const st = $('#dnotasSt'); if (st) st.textContent = 'salvando…';
+  window.__dnT = setTimeout(async () => { const v = e.target.value; try { await q(sb.from('settings').update({ notas_rapidas: v }).eq('clinica_id', ME.clinica_id)); if (ST) ST.notas_rapidas = v; if (st) st.textContent = 'salvo'; } catch (_) { if (st) st.textContent = 'não foi possível salvar agora'; } }, 700);
+});
 ACT.agView = el => { agView = el.dataset.v; render(); };
 ACT.agNav = el => { const n = +el.dataset.n; agDate = n ? addDays(agDate, n * (agView === 'dia' ? 1 : 7)) : startDay(new Date()); render(); };
 ACT.agDay = el => { agDate = parseYmd(el.dataset.d); render(); };

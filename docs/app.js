@@ -9,7 +9,7 @@ const ICON = {
   agendamentos: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
   tarefas: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>',
   quadro: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15 4v16"/>',
-  painel: '<path d="M4 13h6V4H4zm10 7h6V11h-6zM4 20h6v-4H4zm10-11h6V4h-6z"/>',
+  painel: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   agenda: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4"/>',
   pacientes: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6m1-12a3 3 0 0 1 0 6m3 6c0-3-1-5-3-5.5"/>',
   financeiro: '<path d="M12 3v18m4-14h-6a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6H7"/>',
@@ -25,8 +25,8 @@ const ICON = {
 // é só acrescentar ['empresas', 'Empresas'] no grupo Atendimento.
 const NAV = {
   // Ajustes volta para o menu depois (a tela continua existindo).
-  psicologo: [['agenda', 'Agenda'], ['agendamentos', 'Agendamentos'], ['pacientes', 'Pacientes'], ['tarefas', 'Tarefas'], ['financeiro', 'Financeiro']],
-  secretaria: [['agenda', 'Agenda'], ['agendamentos', 'Agendamentos'], ['pacientes', 'Pacientes'], ['tarefas', 'Tarefas'], ['financeiro', 'Financeiro']],
+  psicologo: [['painel', 'Início'], ['agenda', 'Agenda'], ['agendamentos', 'Agendamentos'], ['pacientes', 'Pacientes'], ['tarefas', 'Tarefas'], ['financeiro', 'Financeiro']],
+  secretaria: [['painel', 'Início'], ['agenda', 'Agenda'], ['agendamentos', 'Agendamentos'], ['pacientes', 'Pacientes'], ['tarefas', 'Tarefas'], ['financeiro', 'Financeiro']],
   admin: [['plataforma', 'Plataforma']],
   paciente: [['meus', 'Agendamentos'], ['agendar', 'Agendar'], ['quadro', 'Tarefas'], ['pedidos', 'Pedidos'], ['perfil', 'Meu perfil']]
 };
@@ -244,14 +244,14 @@ function route() {
   let h = decodeURIComponent(location.hash.slice(1));
   if (/access_token|error=|type=/.test(h)) h = '';
   h = h.split('?')[0].split('&')[0];
-  return h || (ME.role === 'admin' ? 'plataforma' : isStaff() ? 'agenda' : 'meus');
+  return h || (ME.role === 'admin' ? 'plataforma' : isStaff() ? 'painel' : 'meus');
 }
 let renderN = 0;
 async function render() {
   if (!ME || !$('#main')) return;
   const n = ++renderN;
   const r = route(), i = r.indexOf('-'), name = i > 0 ? r.slice(0, i) : r, arg = i > 0 ? r.slice(i + 1) : '';
-  const view = ALLOW[ME.role].includes(name) && VIEWS[name] ? name : (ME.role === 'admin' ? 'plataforma' : isStaff() ? 'agenda' : 'meus');
+  const view = ALLOW[ME.role].includes(name) && VIEWS[name] ? name : (ME.role === 'admin' ? 'plataforma' : isStaff() ? 'painel' : 'meus');
   const navBase = view === 'paciente' ? 'pacientes' : view === 'sala' ? (isStaff() ? 'agendamentos' : 'sessoes') : view;
   $$('.nav a, .tabbar a').forEach(a => a.classList.toggle('on', a.dataset.k === navBase));
   if (/status=approved|collection_status=approved/.test(location.hash)) toast('Pagamento recebido! A confirmação aparece em instantes.');
