@@ -184,6 +184,7 @@ function aplicaCor(c) {
   r.setProperty('--vinho', c); r.setProperty('--vinho2', `color-mix(in srgb, ${c} 80%, #000)`);
   r.setProperty('--vinhoL', `color-mix(in srgb, ${c} 14%, #fff)`); r.setProperty('--fundo', `color-mix(in srgb, ${c} 7%, #fff)`); r.setProperty('--side', `linear-gradient(180deg, color-mix(in srgb, ${c} 72%, #000), color-mix(in srgb, ${c} 55%, #000))`); r.setProperty('--vinhoM', `color-mix(in srgb, ${c} 30%, #fff)`);
 }
+const FOLHA = '<svg class="folha" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="78" cy="70" r="34" fill="currentColor" opacity=".08" stroke="none"/><path d="M30 112C50 86 70 58 104 16"/><path d="M52 84c-14-2-22-12-22-24 12 0 22 9 22 24z"/><path d="M64 68c-2-14 6-26 18-30 2 13-6 25-18 30z"/><path d="M74 54c-12-4-18-15-16-27 12 3 19 14 16 27z"/><path d="M86 38c2-12 11-20 22-20-1 12-10 20-22 20z"/><path d="M60 92c12 6 26 4 34-6-12-6-26-4-34 6z"/></svg>';
 VIEWS.meus = async () => {
   const agora = Date.now();
   const ss = await q(sb.from('sessions').select('*').eq('tipo', 'sessao').not('status', 'in', '(cancelada,remarcada)').order('inicio'));
@@ -197,8 +198,18 @@ VIEWS.meus = async () => {
     else { status = '<span class="tag p-pago">sala liberada</span>'; acao = `<button class="sm vinho" data-a="pEntrar" data-id="${s.id}">Entrar na sala</button>`; }
     return `<tr class="click" data-a="pSess" data-id="${s.id}"><td class="nw">${d.toLocaleDateString('pt-BR')}<br><span class="sm mut cap">${d.toLocaleDateString('pt-BR', { weekday: 'long' })}</span></td><td class="nw num"><b>${hm(d)}</b></td><td>${status}</td><td class="n">${acao}</td></tr>`;
   };
-  return `<div class="top"><h1>Meus agendamentos</h1><a class="btn pri" href="#agendar">Agendar sessão</a></div>
-  <p class="mut" style="margin:0">A sala abre 15 minutos antes do horário, depois que o pagamento é confirmado.</p>
+  const prox = fut[0], tks = await q(sb.from('tasks').select('id,etapa,feito').not('patient_id', 'is', null));
+  const abertas = tks.filter(t => kbEtapa(t) !== 'feito').length;
+  const proxCard = prox ? (() => { const ok = pagoOk(prox), d = D(prox.inicio), abre = d.getTime() - 15 * 60000, online = prox.modo !== 'presencial';
+    const btn = !ok ? `<button class="vinho" data-a="pay" data-ids="${prox.id}">Pagar e liberar a sala</button>` : online && agora >= abre ? `<button class="vinho" data-a="pEntrar" data-id="${prox.id}">Entrar na sala</button>` : prox.status === 'agendada' ? `<button class="vinho" data-a="confirm" data-id="${prox.id}">Confirmar presença</button>` : `<span class="tag p-pago">presença confirmada</span>`;
+    return `<section class="card pnext"><span class="pnext-l">Próxima sessão</span><b class="pnext-d cap">${fDiaLongo(prox.inicio).split(',')[0]} às ${hm(d)}</b><span class="sm mut">${d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })} · ${online ? 'online' : 'presencial'}</span>
+      <div class="row" style="margin-top:12px">${btn}<button class="ghost" data-a="pSess" data-id="${prox.id}">Remarcar</button></div></section>`; })()
+    : `<section class="card pnext"><span class="pnext-l">Próxima sessão</span><b class="pnext-d">Nenhuma marcada</b><div class="row" style="margin-top:12px"><a class="btn vinho" href="#agendar">Agendar sessão</a></div></section>`;
+  return `<div class="phero"><span class="phero-k">Meu espaço</span><h1>Olá, ${esc(first(ME.nome) || 'tudo bem')}</h1><p>Seu tempo de pausa e cuidado</p>${FOLHA}</div>
+  ${proxCard}
+  <a class="card pmini" href="#quadro"><span><b>Tarefas entre as sessões</b><span class="sm mut">${abertas ? `${abertas} para fazer` : 'Nada pendente por enquanto'}</span></span><span class="chev">›</span></a>
+  <div class="top" style="margin-top:8px"><h2 class="ptit" style="margin:0!important">Todas as sessões</h2><a class="btn sm" href="#agendar">Agendar sessão</a></div>
+  <p class="sm mut" style="margin:0">A sala abre 15 minutos antes do horário, depois que o pagamento é confirmado.</p>
   ${fut.length ? `<section class="card agtab"><table class="stack"><thead><tr><th>Data</th><th>Horário</th><th>Sala</th><th class="n"></th></tr></thead><tbody>${fut.map(linha).join('')}</tbody></table></section>` : `<div class="empty">Você não tem sessões marcadas. <a href="#agendar">Agendar uma sessão</a></div>`}`;
 };
 ACT.pEntrar = el => { location.hash = 'sala-' + el.dataset.id; };
