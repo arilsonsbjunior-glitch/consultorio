@@ -925,3 +925,98 @@ body.guia-on .side{z-index:950}
  .login.paz .lpane{border-radius:22px}
  html:has(.login.paz),body:has(.login.paz){background:#ece6ff!important}
 }
+
+/* ===================================================================
+   VISUAL "ACOLHER": bordô profundo, vinho suave, bege linho, creme quente
+   e rosa queimado. Títulos em serifa editorial (Cormorant Garamond),
+   texto em Inter. Este bloco vem por último e manda no visual.
+   =================================================================== */
+:root{
+--bordo:#5c1424;--vinho:#7d2236;--vinho2:#5c1424;--vinhoL:#f6e7e4;--vinhoM:#e8c3bd;--roxo:#5c1424;
+--linho:#efe6da;--creme:#fbf6ef;--rosa:#d9a39b;--rosaL:#f7e4df;
+--ink:#2b1b1e;--mut:#8a7a77;--mut2:#bcaea8;--line:#e7dccf;--soft:#f6efe6;--card:#fffbf6;
+--font:"Inter Variable",Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+--titulo:"Cormorant Garamond","Cormorant",Georgia,"Times New Roman",serif;
+--side:linear-gradient(180deg,#6b1a2c 0%,#561321 100%);--fundo:#f4ede3}
+html,body{background:var(--fundo)!important;color:var(--ink)}
+body{font-family:var(--font)!important;font-weight:400}
+h1,.top h1,.agt1 h1,.phead h1,.login h1,.sbrand b,.sec>h2,.fin h2,section h2,.lpz-h,.guia-card h2{font-family:var(--titulo)!important;font-weight:600!important;letter-spacing:0!important;color:var(--ink)}
+.top h1,.agt1 h1,.phead h1{font-size:42px!important}
+.ptit,.agd h2,.finh{font-family:var(--font)!important}
+a{color:var(--vinho)}
+/* cartões e controles: cantos suaves, creme sobre linho */
+.glass,.card,.cal,.cal.big,.choice,.md,.finbar,.finnums>div,.kpi,.empty,.banner,.pcard,.softabs button,.recebe2>div,.pdia{border-radius:14px!important;border-color:var(--line)!important;background:var(--card)!important;box-shadow:0 1px 2px rgba(92,20,36,.04),0 12px 30px -24px rgba(92,20,36,.25)!important}
+.finnums>div{background:var(--soft)!important;box-shadow:none!important}
+button,.btn,.seg,.seg button,input,select,textarea,.chipi2{border-radius:9px!important}
+input,select,textarea{background:#fffdf9!important;border-color:var(--line)!important}
+input:focus,select:focus,textarea:focus{border-color:var(--vinho)!important;box-shadow:0 0 0 4px rgba(125,34,54,.12)!important}
+.pri,.vinho{background:var(--bordo)!important;border-color:var(--bordo)!important;color:#fff!important}
+.pri:hover:not(:disabled),.vinho:hover:not(:disabled){background:#43101a!important}
+button:not(.pri):not(.vinho):not(.ghost):not(.pcor),.btn:not(.pri):not(.vinho){background:var(--card);border-color:var(--line)}
+.seg{background:var(--linho)!important}.seg button.on{background:var(--card)!important;color:var(--bordo)!important}
+input[type=checkbox],input[type=radio]{accent-color:var(--bordo)}
+/* menu lateral bordô */
+.side{background:var(--side)!important;color:#f7ece6}
+.sbrand b{color:#fbf3ec!important;font-size:22px!important}.sbrand small{color:rgba(251,243,236,.62)!important}
+.sbrand::before{background:radial-gradient(circle at 50% 50%,#6b1a2c 0 22%,transparent 23%),#f3dcd5!important;box-shadow:0 0 0 4px rgba(255,255,255,.12)!important;border-radius:50%!important}
+.side .nav a{color:rgba(251,243,236,.82)!important;border-radius:9px!important}
+.side .nav svg{color:#e9b9b0!important}
+.side .nav a:hover{background:rgba(255,255,255,.07)!important}
+.side .nav a.on{background:rgba(255,255,255,.13)!important;color:#fff!important;font-weight:600}
+.side .nav a.on svg{color:#fff!important}
+.ngrp{color:rgba(251,243,236,.5)!important}
+.sfoot{border-top-color:rgba(255,255,255,.14)!important}
+.sfoot .who b{color:#fff!important}.sfoot .who .mut{color:rgba(251,243,236,.62)!important}
+.sfoot button{background:transparent!important;color:#fbf3ec!important;border-color:rgba(255,255,255,.3)!important}
+.menub{color:#fff}
+/* tabelas, abas e etiquetas */
+th,.finh{background:var(--linho)!important;color:var(--bordo)!important}
+td{color:#4a3a3d;border-bottom-color:#f1e8de}
+tr.click:hover td,.finr>summary:hover,.finr[open]>summary,.prow:hover,.agi:hover{background:#fbf3ea!important}
+.ftabs button.on,.ptabs button.on{color:var(--bordo)!important;border-bottom-color:var(--bordo)!important}
+.ftabs button.on .cnt:not(.bad):not(.ok){background:var(--bordo)!important}
+.tag.p-pago,.tag.p-isento,.tag.s-confirmada{background:#e4efe7;color:#3f6f55}
+.tag.p-aberto,.tag.p-pendente{background:#f8ebd3;color:#8a5a12}
+.tag.p-vencido{background:var(--rosaL);color:#9c3a3a}
+.cnt.ok{background:#6f9f86}.on .cnt.bad,.cnt.bad{background:#b85c55}
+.softabs button.on{background:var(--vinhoL)!important;border-color:var(--vinho)!important;box-shadow:inset 0 -3px 0 var(--vinho)!important}
+/* agenda: cores de status suaves, no tom da paleta */
+.cal.big{background:var(--card)!important}
+.cal.big .calh .hoje{color:var(--bordo)!important}
+.cal.big .calh .hoje b{background:var(--bordo)!important;color:#fff!important}
+.cal.big .calc:hover{background:#fbf3ea}
+.cal.big .ev{background:#6f9f86!important;color:#fff!important}
+.cal.big .ev b,.cal.big .ev span{color:#fff!important}
+.cal.big .ev.pend{background:#ecc98f!important;color:#4a3108!important}
+.cal.big .ev.pend b,.cal.big .ev.pend span{color:#4a3108!important}
+.cal.big .ev.blk{background:#c98078!important;color:#fff!important}
+.cal.big .ev.gbusy{background:#a89a95!important}
+.lg-pago{background:#6f9f86!important}.lg-pend{background:#ecc98f!important}.lg-blk{background:#c98078!important}.lg-goo{background:#a89a95!important}
+.agora,.agora::before{background:var(--vinho)!important}
+.barra i{background:var(--vinhoM)!important}.barra.atual i{background:var(--bordo)!important}
+tr.passou td{background:#fcf4e8}
+/* avisos */
+.banner{background:var(--rosaL)!important;border-color:#efcfc8!important;color:var(--ink)}
+.banner.ok{background:#eaf3ec!important;border-color:#cfe3d5!important}
+/* ---- entrada: moldura de linho, cartão bordô fosco ---- */
+.login.paz{background:var(--linho)!important}
+.login.paz .lpaz{background:radial-gradient(70% 55% at 15% 10%,rgba(217,163,155,.35) 0%,transparent 60%),radial-gradient(70% 60% at 95% 100%,rgba(30,4,10,.55) 0%,transparent 65%),linear-gradient(160deg,#7d2236 0%,#5c1424 60%,#45101b 100%)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)!important}
+.login.paz .lpz-orbs i:nth-child(1){background:#d9a39b!important;opacity:.35!important}
+.login.paz .lpz-orbs i:nth-child(2){background:#2a070f!important;opacity:.55!important}
+.login.paz .lpz-orbs i:nth-child(3){background:#efe6da!important;opacity:.18!important}
+.lpz-top i{background:#f3dcd5!important}.lpz-top i::after{background:#6b1a2c!important}
+.lpz-top{font-family:var(--titulo)!important;font-size:26px!important;font-weight:600}
+.lpz-h{color:#fbf3ec!important;font-size:clamp(44px,4.6vw,66px)!important;line-height:1!important}
+.login.paz .lpz-h em{color:#f0c9c1!important}
+.login.paz .lpz-s,.login.paz .lpz-foot{color:rgba(251,243,236,.85)!important}
+.login.paz .lpz-tag{background:rgba(255,255,255,.12)!important;border-color:rgba(255,255,255,.25)!important;color:#fbf3ec}
+.login.paz .lpane{background:var(--creme)!important}
+.login.paz .lbrand{color:var(--vinho)!important}
+.choice>svg{color:var(--vinho)!important}
+.choice:hover:not(:disabled){border-color:var(--vinho)!important}
+@media(max-width:860px){html:has(.login.paz),body:has(.login.paz){background:var(--linho)!important}}
+/* guia do primeiro acesso */
+.guia-card{background:var(--creme)!important;border-radius:16px!important}
+.gd i.on,.gd .on{background:var(--bordo)!important}
+/* páginas internas: fundo de linho com um toque de folhagem no canto */
+.main{background:transparent}

@@ -47,7 +47,7 @@ const FRASES = [
 let fraseTimer = null;
 function corTopo(c) { const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = c; }
 function loginShell(conteudo) {
-  clearInterval(fraseTimer); corTopo('#ece6ff');
+  clearInterval(fraseTimer); corTopo('#efe6da');
   $('#root').innerHTML = `<div class="login paz"><aside class="lpaz" aria-hidden="true"><div class="lpz-orbs"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="lpz-top"><i></i>Paz na Psicologia</div><div class="lpz-mid"><span class="lpz-tag"><b></b>Feito só para psicoterapia</span><p class="lpz-h">Seu consultório,<br><em>sem complicação.</em></p><p class="lpz-s">Agenda, pacientes, prontuário, sala online e pagamentos em um só lugar.</p></div><div class="lpz-foot">Seus dados protegidos conforme a LGPD · prontuário visível só para a psicóloga</div></aside><section class="lpane"><div class="lin">${conteudo}</div></section></div>`;
 }
 let LOGIN_TIPO = null, ASS = null;
@@ -164,7 +164,7 @@ function shell() {
   const nm = INFO.app_nome || 'Consultório';
   const quem = ME.role === 'psicologo' ? (INFO.nome || ME.email) : (ME.nome || ME.email);
   const item = ([k, l]) => k === '#' ? `<span class="ngrp">${esc(l)}</span>` : `<a href="#${k}" data-k="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ''}</svg><span>${esc(l)}</span></a>`;
-  corTopo('#f2f1ef');
+  corTopo('#f4ede3');
   $('#root').innerHTML = `<div class="app"><aside class="side" id="side">
    <div class="sbrand"><b>${esc(nm)}</b><small>${ME.role === 'paciente' ? 'Portal do paciente' : 'Gestão clínica'}</small><button class="sm ghost menub" data-a="menu" aria-label="Abrir menu" aria-expanded="false">☰</button></div>
    <nav class="nav" aria-label="Principal">${nav.map(item).join('')}</nav>

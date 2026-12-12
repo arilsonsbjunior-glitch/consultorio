@@ -177,7 +177,7 @@ ACT.pdocView = async el => { const d = await q(sb.from('documents').select('*').
 ACT.pdocPrint = async el => { const d = await q(sb.from('documents').select('*').eq('id', el.dataset.id).single()); imprimir(d.titulo, d.texto); };
 
 /* ===== Área do paciente, versão mínima: Agendamentos, Agendar, Pedidos e Meu perfil ===== */
-const P_CORES = ['#905df4', '#2f80ed', '#1aa38a', '#33b679', '#f2994a', '#e5534b', '#d4537e', '#43257a'];
+const P_CORES = ['#7d2236', '#5c1424', '#b5655c', '#6f9f86', '#4f6d8a', '#a0784a', '#8a5a7a', '#3e3a3a'];
 function aplicaCor(c) {
   if (!c || !/^#[0-9a-f]{6}$/i.test(c)) return;
   const r = document.documentElement.style;
