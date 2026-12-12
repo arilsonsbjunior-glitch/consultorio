@@ -1020,3 +1020,26 @@ tr.passou td{background:#fcf4e8}
 .gd i.on,.gd .on{background:var(--bordo)!important}
 /* páginas internas: fundo de linho com um toque de folhagem no canto */
 .main{background:transparent}
+/* ===== Tarefas ===== */
+.tk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;align-items:start}
+.tk-grid .sec h2{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tk-add{display:flex;gap:8px;margin:0 0 14px;flex-wrap:wrap}
+.tk-add input[name=texto]{flex:1 1 220px;min-width:0}
+.tk-add input[type=date]{flex:0 0 auto;width:auto}
+.tk-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.tk{display:flex;align-items:flex-start;gap:12px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.tk-chk{flex:none;width:24px;height:24px;min-height:0;padding:0;border-radius:50%;border:1.6px solid var(--vinho);background:transparent;color:#fff;font-size:13px;line-height:1;display:grid;place-items:center;margin-top:1px;cursor:pointer}
+.tk-chk:hover{background:var(--vinhoL)}
+.tk.feito .tk-chk{background:var(--vinho);border-color:var(--vinho)}
+.tk-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.tk-txt b{font-weight:550;color:var(--ink);overflow-wrap:anywhere}
+.tk.feito .tk-txt b{text-decoration:line-through;color:var(--mut);font-weight:450}
+.tk-meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tk-meta:empty{display:none}
+.tk-prazo{font-size:12px;color:var(--mut)}
+.tk-prazo.perto{color:#9a6a1c;font-weight:600}
+.tk-prazo.atras{color:#a1363c;font-weight:600}
+.tk>.ghost{flex:none;min-height:30px;padding:4px 10px}
+.tk-feitas{margin-top:10px}.tk-feitas summary{cursor:pointer;padding:4px 0}.tk-feitas .tk-list{margin-top:8px}
+@media (max-width:600px){.tk-grid{grid-template-columns:1fr}.tk-add button{flex:1 0 100%}}
+.tk-grid .sec h2 .tag{font-family:var(--font)!important;font-weight:500!important}

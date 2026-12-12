@@ -218,7 +218,9 @@ VIEWS.agendar = async () => {
     : '<div class="empty">Não há horários livres nos próximos 30 dias. Fale com sua psicóloga.</div>'}`;
 };
 VIEWS.pedidos = async () => {
-  const [an, sc, ds] = await Promise.all([q(sb.from('anamnese').select('*').maybeSingle()), q(sb.from('scales').select('*').order('solicitada_em', { ascending: false })), q(sb.from('documents').select('id,titulo,created_at').order('created_at', { ascending: false }))]);
+  const [an, sc, ds, tk] = await Promise.all([q(sb.from('anamnese').select('*').maybeSingle()), q(sb.from('scales').select('*').order('solicitada_em', { ascending: false })), q(sb.from('documents').select('id,titulo,created_at').order('created_at', { ascending: false })), q(sb.from('tasks').select('id,texto,detalhe,prazo,feito,feito_em').not('patient_id', 'is', null).order('feito').order('created_at', { ascending: false }))]);
+  const tkA = tk.filter(t => !t.feito), tkF = tk.filter(t => t.feito);
+  const tkLi = t => `<li class="tk${t.feito ? ' feito' : ''}"><button class="tk-chk" data-a="pTask" data-id="${t.id}" data-v="${t.feito ? 0 : 1}" aria-label="${t.feito ? 'Desmarcar' : 'Marcar como feita'}">${t.feito ? '✓' : ''}</button><div class="tk-txt"><b>${esc(t.texto)}</b>${t.detalhe ? `<span class="sm mut" style="white-space:pre-line">${esc(t.detalhe)}</span>` : ''}<span class="tk-meta">${tkPrazoP(t)}</span></div></li>`;
   const cards = [];
   if (an && an.status !== 'rascunho') cards.push({ t: 'Ficha inicial (anamnese)', d: 'Conte um pouco sobre você', em: an.updated_at, ok: an.status !== 'solicitada', a: an.status === 'solicitada' ? 'data-a="pAbrirAnam"' : 'data-a="pJaEnviado"' });
   sc.filter(s => !(s.status === 'respondida' && s.solicitada_em === s.respondida_em)).forEach(s => cards.push({ t: SCALES[s.tipo] ? SCALES[s.tipo].nome.split(' · ')[0] : (s.titulo || 'Questionário'), d: 'Questionário', em: s.status === 'respondida' ? s.respondida_em : s.solicitada_em, ok: s.status === 'respondida', a: s.status === 'respondida' ? 'data-a="pJaEnviado"' : `data-a="pAbrirEsc" data-id="${s.id}"` }));
@@ -226,10 +228,13 @@ VIEWS.pedidos = async () => {
   const card = c => `<button class="pcard${c.ok ? ' ok' : ''}" ${c.a}><span class="pci">${c.ok ? '✓' : '!'}</span><b>${esc(c.t)}</b><span class="sm mut">${esc(c.d)} · ${c.ok ? 'enviado em ' : 'pedido em '}${c.em ? fData(c.em) : "recentemente"}</span>${c.ok ? '<span class="tag p-pago">enviado</span>' : '<span class="tag p-aberto">responder</span>'}</button>`;
   return `<div class="top"><h1>Pedidos da psicóloga</h1></div>
   <p class="mut" style="margin:0">Quando sua psicóloga pedir alguma coisa, aparece aqui. Toque no cartão para responder; ao enviar, ela recebe na hora.</p>
+  ${tk.length ? `<h2 class="ptit">Tarefas para fazer entre as sessões</h2>${tkA.length ? `<ul class="tk-list">${tkA.map(tkLi).join('')}</ul>` : '<div class="empty">Tudo feito. Bom trabalho!</div>'}${tkF.length ? `<details class="tk-feitas"><summary class="sm mut">${tkF.length} já feita${tkF.length === 1 ? '' : 's'}</summary><ul class="tk-list">${tkF.map(tkLi).join('')}</ul></details>` : ''}` : ''}
   <h2 class="ptit">Para responder</h2>${pend.length ? `<div class="cards">${pend.map(card).join('')}</div>` : '<div class="empty">Nada pendente por enquanto.</div>'}
   ${feitos.length ? `<h2 class="ptit">Já enviados</h2><div class="cards">${feitos.map(card).join('')}</div>` : ''}
   ${ds.length ? `<h2 class="ptit">Documentos</h2><div class="cards">${ds.map(d => `<button class="pcard doc" data-a="pdocView" data-id="${d.id}"><span class="pci">▤</span><b>${esc(d.titulo)}</b><span class="sm mut">Compartilhado em ${fData(d.created_at)}</span><span class="tag">abrir</span></button>`).join('')}</div>` : ''}`;
 };
+const tkPrazoP = t => { if (!t.prazo) return ''; const dif = Math.round((parseYmd(t.prazo) - startDay(new Date())) / 864e5); return `<span class="tk-prazo${!t.feito && dif < 0 ? ' atras' : !t.feito && dif <= 1 ? ' perto' : ''}">até ${dif === 0 ? 'hoje' : dif === 1 ? 'amanhã' : fYmd(t.prazo)}</span>`; };
+ACT.pTask = async el => { await q(sb.rpc('tarefa_feita', { tid: el.dataset.id, v: el.dataset.v === '1' })); if (el.dataset.v === '1') toast('Marcada como feita'); render(); };
 ACT.pAbrirAnam = async () => {
   const an = await q(sb.from('anamnese').select('*').maybeSingle());
   openModal(`<h2>Ficha inicial (anamnese)</h2><p class="mut">Responda com calma; você pode escrever o quanto quiser. Só a sua psicóloga terá acesso.</p><form data-f="panam" class="list">${ANAM.filter(a => a[0] !== 'obs').map(([k, l]) => `<label>${l}<textarea name="${k}">${esc(an?.dados?.[k] || '')}</textarea></label>`).join('')}<div class="row end"><button type="button" data-a="close">Depois</button><button class="pri">Enviar para a psicóloga</button></div></form>`);
