@@ -19,7 +19,7 @@ VIEWS.tarefas = async () => {
   const lista = tkSel === 'minhas' ? ts.filter(t => !t.patient_id) : ts.filter(t => t.patient_id === tkSel);
   return `<div class="top"><h1>Tarefas</h1></div>
   ${isPsi() ? `<div class="kb-chips" role="tablist">${chip('minhas', 'Minhas tarefas', abertas(null))}<span class="kb-sep"></span>${ps.map(p => chip(p.id, nomeCurto(p.nome), abertas(p.id), true)).join('')}</div>` : ''}
-  <p class="sm mut kb-sub">${pSel ? `Quadro de <b>${esc(pSel.nome)}</b>. O que você colocar aqui aparece no app dele(a), e ele(a) também move os cartões quando começar ou terminar.` : 'Seu quadro pessoal. Só você e quem trabalha com você no consultório veem.'} Arraste os cartões entre as colunas${pSel ? '' : ' ou use as setas'}.</p>
+  <p class="psub kb-sub">${pSel ? `Quadro de <b>${esc(pSel.nome)}</b> · ele(a) vê e move os cartões no app` : 'Seu quadro pessoal · só a equipe do consultório vê'}</p>
   ${kanban(lista, { editar: true, vazio: pSel ? 'Nenhuma tarefa para este paciente.' : 'Anote aqui o que você precisa fazer.', adicionar: `<button class="kb-add" data-a="taskNova" data-id="${pSel ? pSel.id : ''}">+ ${pSel ? 'Nova tarefa para ' + esc(first(pSel.nome)) : 'Adicionar tarefa'}</button>` })}`;
 };
 ACT.tkSel = el => { tkSel = el.dataset.v; render(); };

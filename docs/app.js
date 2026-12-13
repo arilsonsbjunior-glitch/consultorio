@@ -58,7 +58,7 @@ function avisoMensalidade() {
   const dias = diasMensalidade();
   if (dias == null || ASS.assinatura === 'ativa' || dias > 7) return '';
   const quando = dias < 0 ? 'Sua mensalidade venceu' : dias === 0 ? 'Seu período pago termina hoje' : `Seu período ${ASS.pagou ? 'pago' : 'grátis'} termina em ${dias} ${dias === 1 ? 'dia' : 'dias'}`;
-  return `<div class="banner warn row" style="justify-content:space-between;gap:12px"><span>${quando}. Ative o pagamento automático no cartão (${brl(ASS.valor || 19.9)}/mês) para continuar usando sem interrupção.</span><button class="sm vinho" data-a="assinar">Ativar agora</button></div>`;
+  return `<div class="banner warn row" style="justify-content:space-between;gap:12px"><span><b>${quando}.</b> <span class="bxl">Ative o pagamento no cartão (${brl(ASS.valor || 19.9)}/mês) para não interromper.</span></span><button class="sm vinho" data-a="assinar">Ativar agora</button></div>`;
 }
 ACT.assinar = async () => {
   const r = await fn('assinatura', { acao: 'assinar' });

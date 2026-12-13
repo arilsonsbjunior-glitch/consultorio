@@ -77,6 +77,23 @@ VIEWS.sessoes = async () => {
    <p class="sm mut" style="margin-top:12px">${esc(INFO.politica_texto || '')}</p></section>
   <section class="glass sec"><h2>Anteriores</h2><table class="stack"><thead><tr><th>Data</th><th>Situação</th><th>Pagamento</th></tr></thead><tbody>${pas.map(s => `<tr><td class="nw">${fDT(s.inicio)}</td><td class="s-${s.status}">${s.status}</td><td>${payTag(s) || '—'}</td></tr>`).join('') || '<tr><td colspan="3" class="mut">Nenhuma ainda.</td></tr>'}</tbody></table></section>`;
 };
+/* Escolha de horário no estilo do Google Agenda: primeiro o dia, depois os horários daquele dia */
+let SLOTS = { L: [], sel: '', sid: '' };
+function slotPicker(L, sid) {
+  const g = {}; L.forEach(t => { const k = ymd(D(t)); (g[k] = g[k] || []).push(t); });
+  const dias = Object.keys(g).slice(0, 21);
+  if (!SLOTS.sel || !g[SLOTS.sel]) SLOTS.sel = dias[0];
+  SLOTS.L = L; SLOTS.sid = sid || '';
+  const d0 = parseYmd(SLOTS.sel);
+  const manha = (g[SLOTS.sel] || []).filter(t => D(t).getHours() < 12), tarde = (g[SLOTS.sel] || []).filter(t => D(t).getHours() >= 12 && D(t).getHours() < 18), noite = (g[SLOTS.sel] || []).filter(t => D(t).getHours() >= 18);
+  const grupo = (n, ts) => ts.length ? `<div class="slg"><span>${n}</span><div class="slh">${ts.map(t => `<button class="slb" data-a="pickSlot" data-ts="${t}" data-sid="${SLOTS.sid}">${fHora(t)}</button>`).join('')}</div></div>` : '';
+  return `<div class="slp" id="slp">
+    <div class="sld">${dias.map(k => { const d = parseYmd(k); return `<button class="sldia${k === SLOTS.sel ? ' on' : ''}" data-a="slDay" data-d="${k}"><small>${d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')}</small><b>${d.getDate()}</b><small>${d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}</small></button>`; }).join('')}</div>
+    <div class="slt cap">${d0.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+    ${grupo('Manhã', manha)}${grupo('Tarde', tarde)}${grupo('Noite', noite)}
+  </div>`;
+}
+ACT.slDay = el => { SLOTS.sel = el.dataset.d; const c = $('#slp'); if (c) { const sc = c.querySelector('.sld').scrollLeft; c.outerHTML = slotPicker(SLOTS.L, SLOTS.sid); const n = $('#slp .sld'); if (n) n.scrollLeft = sc; } };
 ACT.book = async el => {
   const sid = el.dataset.sid || '';
   if (sid) {
@@ -85,8 +102,8 @@ ACT.book = async el => {
   }
   const L = await q(sb.rpc('free_slots', { dias: 30 }));
   if (!L.length) { openModal(`<h2>Sem horários livres</h2><p>Não há horários disponíveis nos próximos 30 dias. Fale com sua psicóloga.</p><div class="row end"><button class="pri" data-a="close">Ok</button></div>`); return; }
-  const g = {}; L.forEach(t => { const k = ymd(D(t)); (g[k] = g[k] || []).push(t); });
-  openModal(`<h2>${sid ? 'Escolha o novo horário' : 'Agendar sessão'}</h2>${sid ? '<div class="banner" style="margin-bottom:14px">Atenção: cada sessão pode ser remarcada <b>só uma vez</b> pelo portal.</div>' : ''}<div class="slots">${Object.keys(g).slice(0, 14).map(k => `<div><div class="d">${fDiaLongo(parseYmd(k))}</div><div class="row">${g[k].map(t => `<button class="sm" data-a="pickSlot" data-ts="${t}" data-sid="${sid}">${fHora(t)}</button>`).join('')}</div></div>`).join('')}</div><div class="row end"><button data-a="close">Fechar</button></div>`);
+  SLOTS.sel = '';
+  openModal(`<h2>${sid ? 'Escolha o novo horário' : 'Agendar sessão'}</h2>${sid ? '<p class="sm mut" style="margin:-4px 0 14px">Cada sessão pode ser remarcada <b>uma vez</b> pelo app.</p>' : ''}${slotPicker(L, sid)}<div class="row end" style="margin-top:14px"><button data-a="close">Fechar</button></div>`);
 };
 ACT.pickSlot = el => {
   const t = el.dataset.ts, sid = el.dataset.sid;
@@ -208,9 +225,9 @@ VIEWS.meus = async () => {
   return `<div class="phero"><span class="phero-k">Meu espaço</span><h1>Olá, ${esc(first(ME.nome) || 'tudo bem')}</h1><p>Seu tempo de pausa e cuidado</p>${FOLHA}</div>
   ${proxCard}
   <a class="card pmini" href="#quadro"><span><b>Tarefas entre as sessões</b><span class="sm mut">${abertas ? `${abertas} para fazer` : 'Nada pendente por enquanto'}</span></span><span class="chev">›</span></a>
-  <div class="top" style="margin-top:8px"><h2 class="ptit" style="margin:0!important">Todas as sessões</h2><a class="btn sm" href="#agendar">Agendar sessão</a></div>
-  <p class="sm mut" style="margin:0">A sala abre 15 minutos antes do horário, depois que o pagamento é confirmado.</p>
-  ${fut.length ? `<section class="card agtab"><table class="stack"><thead><tr><th>Data</th><th>Horário</th><th>Sala</th><th class="n"></th></tr></thead><tbody>${fut.map(linha).join('')}</tbody></table></section>` : `<div class="empty">Você não tem sessões marcadas. <a href="#agendar">Agendar uma sessão</a></div>`}`;
+  ${fut.length > 1 ? `<h2 class="ptit">Próximas sessões</h2><div class="card plist">${fut.slice(1).map(s => { const d = D(s.inicio), ok = pagoOk(s);
+    return `<button class="pl" data-a="pSess" data-id="${s.id}"><span class="pld"><b>${d.getDate()}</b><small>${d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}</small></span><span class="pli"><b class="cap">${d.toLocaleDateString('pt-BR', { weekday: 'long' })} · ${hm(d)}</b><small>${s.modo === 'presencial' ? 'presencial' : 'online'}</small></span><span class="dpill ${ok ? 'ok' : 'pend'}">${ok ? 'paga' : 'a pagar'}</span></button>`; }).join('')}</div>` : ''}
+  <p class="sm mut" style="margin:12px 2px 0">A sala abre 15 minutos antes, depois que o pagamento é confirmado.</p>`;
 };
 ACT.pEntrar = el => { location.hash = 'sala-' + el.dataset.id; };
 ACT.pSess = async el => {
@@ -222,12 +239,12 @@ ACT.pSess = async el => {
 };
 VIEWS.agendar = async () => {
   const L = await q(sb.rpc('free_slots', { dias: 30 }));
-  const g = {}; L.forEach(t => { const k = ymd(D(t)); (g[k] = g[k] || []).push(t); });
   return `<div class="top"><h1>Agendar sessão</h1></div>
-  <p class="mut" style="margin:0">Escolha um horário livre. Depois de reservar, é só fazer o pagamento para liberar a sala.</p>
-  ${L.length ? `<section class="card sec"><div class="pslots">${Object.keys(g).slice(0, 21).map(k => `<div class="pdia"><div class="pd cap">${fDiaLongo(parseYmd(k))}</div><div class="row">${g[k].map(t => `<button class="sm" data-a="pickSlot" data-ts="${t}" data-sid="">${fHora(t)}</button>`).join('')}</div></div>`).join('')}</div></section>`
-    : '<div class="empty">Não há horários livres nos próximos 30 dias. Fale com sua psicóloga.</div>'}`;
+  <section class="card agcard"><div class="agquem"><span class="av" style="${avCor(INFO.nome || 'P')}">${esc(ini(INFO.nome || 'P'))}</span><span><b>Sessão com ${esc(INFO.nome || 'sua psicóloga')}</b><small>${ST?.dur_padrao || 50} min · escolha o dia e o horário</small></span></div>
+  ${L.length ? slotPicker(L, '') : '<div class="dvazio">Não há horários livres nos próximos 30 dias. Fale com sua psicóloga.</div>'}</section>
+  <p class="sm mut" style="margin:10px 2px 0">Depois de reservar, é só pagar para liberar a sala.</p>`;
 };
+
 VIEWS.pedidos = async () => {
   const [an, sc, ds] = await Promise.all([q(sb.from('anamnese').select('*').maybeSingle()), q(sb.from('scales').select('*').order('solicitada_em', { ascending: false })), q(sb.from('documents').select('id,titulo,created_at').order('created_at', { ascending: false }))]);
   const cards = [];
@@ -235,8 +252,8 @@ VIEWS.pedidos = async () => {
   sc.filter(s => !(s.status === 'respondida' && s.solicitada_em === s.respondida_em)).forEach(s => cards.push({ t: SCALES[s.tipo] ? SCALES[s.tipo].nome.split(' · ')[0] : (s.titulo || 'Questionário'), d: 'Questionário', em: s.status === 'respondida' ? s.respondida_em : s.solicitada_em, ok: s.status === 'respondida', a: s.status === 'respondida' ? 'data-a="pJaEnviado"' : `data-a="pAbrirEsc" data-id="${s.id}"` }));
   const pend = cards.filter(c => !c.ok), feitos = cards.filter(c => c.ok);
   const card = c => `<button class="pcard${c.ok ? ' ok' : ''}" ${c.a}><span class="pci">${c.ok ? '✓' : '!'}</span><b>${esc(c.t)}</b><span class="sm mut">${esc(c.d)} · ${c.ok ? 'enviado em ' : 'pedido em '}${c.em ? fData(c.em) : "recentemente"}</span>${c.ok ? '<span class="tag p-pago">enviado</span>' : '<span class="tag p-aberto">responder</span>'}</button>`;
-  return `<div class="top"><h1>Pedidos da psicóloga</h1></div>
-  <p class="mut" style="margin:0">Quando sua psicóloga pedir alguma coisa, aparece aqui. Toque no cartão para responder; ao enviar, ela recebe na hora.</p>
+  return `<div class="top"><h1>Pedidos</h1></div>
+  <p class="psub">Fichas e questionários que sua psicóloga pediu.</p>
   <h2 class="ptit">Para responder</h2>${pend.length ? `<div class="cards">${pend.map(card).join('')}</div>` : '<div class="empty">Nada pendente por enquanto.</div>'}
   ${feitos.length ? `<h2 class="ptit">Já enviados</h2><div class="cards">${feitos.map(card).join('')}</div>` : ''}
   ${ds.length ? `<h2 class="ptit">Documentos</h2><div class="cards">${ds.map(d => `<button class="pcard doc" data-a="pdocView" data-id="${d.id}"><span class="pci">▤</span><b>${esc(d.titulo)}</b><span class="sm mut">Compartilhado em ${fData(d.created_at)}</span><span class="tag">abrir</span></button>`).join('')}</div>` : ''}`;
@@ -244,7 +261,7 @@ VIEWS.pedidos = async () => {
 VIEWS.quadro = async () => {
   const ts = await q(sb.from('tasks').select('id,texto,detalhe,prazo,feito,feito_em,etapa').not('patient_id', 'is', null).order('prazo', { nullsFirst: false }).order('created_at', { ascending: false }));
   return `<div class="top"><h1>Minhas tarefas</h1></div>
-  <p class="mut" style="margin:0 0 14px">O que sua psicóloga combinou com você para fazer entre as sessões. Quando começar, passe o cartão para <b>Fazendo</b>; quando terminar, para <b>Feito</b>. Ela acompanha por aqui.</p>
+  <p class="psub">Combinados com sua psicóloga para fazer entre as sessões.</p>
   ${kanban(ts, { vazio: 'Nenhuma tarefa por enquanto.' })}`;
 };
 ACT.pAbrirAnam = async () => {

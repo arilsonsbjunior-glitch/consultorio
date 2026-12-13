@@ -253,6 +253,8 @@ ACT.pixOpen = async el => { const c = await q(sb.from('pix_charges').select('*')
 ACT.pixNew = async el => { el.disabled = true; try { const c = await fn('pix', { session_ids: el.dataset.ids.split(',') }); showPix(c, isStaff()); } finally { el.disabled = false; } };
 
 /* ---------- Quadro de tarefas (kanban): usado pela psicóloga e pelo paciente ---------- */
+let KB_VER = 'afazer';
+ACT.kbVer = el => { KB_VER = el.dataset.e; $$('.kb-seg button').forEach(b => b.classList.toggle('on', b.dataset.e === KB_VER)); $$('.kb-col').forEach(k => k.classList.toggle('ver', k.dataset.e === KB_VER)); };
 const KB_COLS = [['afazer', 'A fazer'], ['fazendo', 'Fazendo'], ['feito', 'Feito']];
 const kbEtapa = t => t.etapa || (t.feito ? 'feito' : 'afazer');
 const kbPrazo = t => { if (!t.prazo) return ''; const dif = Math.round((parseYmd(t.prazo) - startDay(new Date())) / 864e5), ok = kbEtapa(t) === 'feito';
@@ -265,8 +267,8 @@ function kanban(ts, opts = {}) {
       <div class="kb-foot">${kbPrazo(t)}${e === 'feito' && t.feito_em ? `<span class="sm mut">feita em ${fData(t.feito_em)}</span>` : ''}
         <span class="kb-mv">${i > 0 ? `<button class="kb-b" data-a="kbMove" data-id="${t.id}" data-e="${KB_COLS[i - 1][0]}" aria-label="Voltar para ${KB_COLS[i - 1][1]}">‹</button>` : ''}${i < 2 ? `<button class="kb-b" data-a="kbMove" data-id="${t.id}" data-e="${KB_COLS[i + 1][0]}" aria-label="Mover para ${KB_COLS[i + 1][1]}">›</button>` : ''}</span></div></div>`; };
   AFTER.push(kbDrag);
-  return `<div class="kb">${KB_COLS.map(([k, l]) => { const cs = ts.filter(t => kbEtapa(t) === k);
-    return `<section class="kb-col" data-e="${k}"><header><span class="kb-dot ${k}"></span>${l}<span class="kb-n">${cs.length}</span></header>
+  return `<div class="kb-seg" role="tablist">${KB_COLS.map(([k, l]) => `<button class="${KB_VER === k ? 'on' : ''}" data-a="kbVer" data-e="${k}">${l}<span>${ts.filter(t => kbEtapa(t) === k).length}</span></button>`).join('')}</div><div class="kb">${KB_COLS.map(([k, l]) => { const cs = ts.filter(t => kbEtapa(t) === k);
+    return `<section class="kb-col${KB_VER === k ? ' ver' : ''}" data-e="${k}"><header><span class="kb-dot ${k}"></span>${l}<span class="kb-n">${cs.length}</span></header>
       <div class="kb-cards">${cs.map(card).join('') || `<div class="kb-vazio">${k === 'afazer' ? (opts.vazio || 'Nada por aqui.') : k === 'fazendo' ? 'Arraste para cá o que começou.' : 'O que terminar vem para cá.'}</div>`}</div>
       ${k === 'afazer' && opts.adicionar ? opts.adicionar : ''}</section>`; }).join('')}</div>`;
 }
