@@ -1143,3 +1143,4 @@ tr.passou td{background:#fcf4e8}
 .dpausa .row{gap:8px;flex-wrap:wrap;margin-top:6px}
 @media(max-width:900px){.dgrid{grid-template-columns:1fr}.dhead h1{font-size:28px!important}.dhead .row{width:100%}}
 .dpausa{grid-column:1/-1}.dpausa p{max-width:70%}
+.tabbar.so1{display:none!important}@media(max-width:860px){.app:has(.tabbar.so1) .main{padding-bottom:24px!important}}
